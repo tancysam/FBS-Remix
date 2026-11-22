@@ -48,7 +48,8 @@ FBS site.
 > [!NOTE]
 > This extension simply replaces the front end of the mobile version of SMU's
 > Facility Booking System (FBS). It does not collect, transmit or store any of
-> your personal data for analytics, telemetry or monitoring purposes.
+> your personal data for analytics, telemetry or monitoring purposes. The desktop
+> version of FBS remains unaffected by this extension, so you can continue using that as per usual.
 >
 > All booking-related requests are made directly to SMU's existing systems. Your
 > authentication and login session remain within your browser, and no data is
