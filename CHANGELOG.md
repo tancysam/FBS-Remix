@@ -3,6 +3,14 @@
 Each release's notes are taken from its section here, so keep the heading as
 `## <version>`.
 
+## Unreleased
+
+- The toolbar menu has a new layout: Open FBS Remix at the top, then an Open
+  automatically setting and buttons for SMU's FBS mobile and desktop sites.
+- Open automatically, on by default: turn it off and FBS opens as SMU made it
+  until you choose Open FBS Remix. The extension now asks Chrome for storage to
+  remember this.
+
 ## 0.1.0 - 2026-11-22
 
 The first release.

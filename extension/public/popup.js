@@ -1,3 +1,6 @@
+// Kept in chrome.storage.local and read by content.ts. Missing means on.
+const AUTO_OPEN = "autoOpen";
+
 async function returnToOriginal() {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   if (tab?.id != null) {
@@ -18,3 +21,21 @@ for (const link of document.querySelectorAll("a")) {
     window.close();
   });
 }
+
+const autoOpen = document.getElementById("auto-open");
+const hint = document.getElementById("auto-open-hint");
+const HINT = hint.textContent;
+
+chrome.storage.local.get(AUTO_OPEN).then((saved) => {
+  autoOpen.checked = saved[AUTO_OPEN] !== false;
+});
+
+autoOpen.addEventListener("change", async () => {
+  try {
+    await chrome.storage.local.set({ [AUTO_OPEN]: autoOpen.checked });
+    hint.textContent = HINT;
+  } catch {
+    autoOpen.checked = !autoOpen.checked;
+    hint.textContent = "Could not save. Close this menu and try again.";
+  }
+});

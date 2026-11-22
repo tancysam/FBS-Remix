@@ -9,6 +9,7 @@
       :root {
         --ink: #141a2e;
         --ink-2: #4b5468;
+        --line: #e2e5eb;
         --hover: #f1f3f6;
         --press: #e2e5eb;
         --brand: #1d4ed8;
@@ -18,6 +19,7 @@
         :root {
           --ink: #eceff6;
           --ink-2: #b0b8c9;
+          --line: #262c3a;
           --hover: #151922;
           --press: #262c3a;
           --brand: #7aa2ff;
@@ -32,46 +34,134 @@
         color: var(--ink);
         font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
       }
-      a {
-        display: block;
-        padding: 8px 10px;
+      a,
+      label,
+      button {
         border-radius: 8px;
         color: inherit;
         text-decoration: none;
+        cursor: pointer;
       }
-      a + a {
-        margin-top: 2px;
-      }
-      a:hover {
-        background: var(--hover);
-      }
-      a:active {
-        background: var(--press);
-      }
-      a:focus-visible {
+      a:focus-visible,
+      button:focus-visible,
+      label:has(input:focus-visible) {
         outline: 2px solid var(--brand);
-        outline-offset: -2px;
+        outline-offset: 2px;
       }
-      strong {
-        display: block;
-        font-weight: 600;
-      }
-      span {
+      small {
         display: block;
         color: var(--ink-2);
         font-size: 13px;
       }
+
+      #open {
+        display: block;
+        padding: 10px 12px;
+        /* The board's light blue in both modes, so the button matches the board's own blue buttons. */
+        background: #1d4ed8;
+        color: #ffffff;
+        font-weight: 600;
+        transition: filter 120ms;
+      }
+      #open small {
+        color: inherit;
+        font-weight: 400;
+        opacity: 0.85;
+      }
+      #open:hover {
+        filter: brightness(1.08);
+      }
+      #open:active {
+        filter: brightness(0.92);
+      }
+
+      label {
+        display: flex;
+        gap: 10px;
+        align-items: flex-start;
+        margin-top: 4px;
+        padding: 8px 10px;
+      }
+      label:hover {
+        background: var(--hover);
+      }
+      label:active {
+        background: var(--press);
+      }
+      input {
+        flex: none;
+        width: 16px;
+        height: 16px;
+        margin: 2px 0 0;
+        accent-color: var(--brand);
+        cursor: pointer;
+      }
+      input:focus-visible {
+        outline: none;
+      }
+      label strong {
+        display: block;
+        font-weight: 500;
+      }
+
+      hr {
+        border: 0;
+        border-top: 1px solid var(--line);
+        margin: 6px 2px;
+      }
+      nav {
+        display: flex;
+        gap: 4px;
+        padding: 2px;
+      }
+      nav a {
+        flex: 1;
+        display: flex;
+        gap: 6px;
+        align-items: center;
+        justify-content: center;
+        padding: 6px 4px;
+        color: var(--ink-2);
+        font-size: 12px;
+        white-space: nowrap;
+      }
+      nav a:hover {
+        background: var(--hover);
+        color: var(--ink);
+      }
+      nav a:active {
+        background: var(--press);
+      }
+      nav svg {
+        width: 14px;
+        height: 14px;
+        flex: none;
+      }
     </style>
   </head>
   <body>
-    <a id="open" href="https://fbsm.intranet.smu.edu.sg/FBSMobile_UI/" target="_blank" rel="noopener">
-      <strong>Open FBS Remix</strong>
-      <span>SMU's FBS, with your SMU sign-in</span>
+    <a id="open" href="https://fbsm.intranet.smu.edu.sg/FBSMobile_UI/?fbs-remix=1" target="_blank" rel="noopener">
+      Open FBS Remix
+      <small>SMU's FBS, with your SMU sign-in</small>
     </a>
-    <a id="original" href="https://fbsm.intranet.smu.edu.sg/FBSMobile_UI/?fbs-original=1" target="_blank" rel="noopener">
-      <strong>Return to original site</strong>
-      <span>Use SMU’s original booking interface</span>
-    </a>
+    <label>
+      <input id="auto-open" type="checkbox" checked aria-describedby="auto-open-hint" />
+      <span>
+        <strong>Open automatically</strong>
+        <small id="auto-open-hint">Show FBS Remix whenever you visit FBS</small>
+      </span>
+    </label>
+    <hr />
+    <nav aria-label="SMU's own FBS sites">
+      <a id="original" href="https://fbsm.intranet.smu.edu.sg/FBSMobile_UI/?fbs-original=1" target="_blank" rel="noopener" title="SMU's original FBS, without FBS Remix">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><rect x="4.5" y="1.5" width="7" height="13" rx="1.5" /><path d="M7 12h2" /></svg>
+        FBS mobile site
+      </a>
+      <a id="desktop" href="https://fbs.intranet.smu.edu.sg/home" target="_blank" rel="noopener" title="SMU's FBS desktop site">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="8.5" rx="1.2" /><path d="M5.5 14h5M8 11v3" /></svg>
+        FBS desktop site
+      </a>
+    </nav>
     <script src="popup.js"></script>
   </body>
 </html>

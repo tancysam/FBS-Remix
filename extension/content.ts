@@ -14,8 +14,10 @@ import { BASE_PATH, BOARD_ON, FRAME_ID, LINK_ATTR } from "../web/src/lib/host";
  */
 declare const chrome: { runtime: { getURL(path: string): string;
   onMessage: { addListener(fn: (message: unknown, sender: unknown, respond: (value: boolean) => void) => void): void };
-} };
+}; storage: { local: { get(key: string): Promise<Record<string, unknown>> } } };
 const HOST_ID = "fbs-remix-host";
+/** The popup's "Open automatically" setting, kept in `chrome.storage.local`. Missing means on. */
+const AUTO_OPEN = "autoOpen";
 
 const HOST_CSS = `
 html.${BOARD_ON} { overflow: hidden !important; overscroll-behavior: none !important; }
@@ -180,11 +182,24 @@ if (window.top === window) {
   if (window.location.pathname.startsWith(BASE_PATH)) {
     const url = new URL(location.href);
     const original = url.searchParams.get("fbs-original") === "1";
-    if (original) {
+    // Asked for by name: the popup's "Open FBS Remix", or a board link with its route after "#".
+    const asked = url.searchParams.get("fbs-remix") === "1" || location.hash.startsWith("#/");
+    if (original || url.searchParams.has("fbs-remix")) {
       url.searchParams.delete("fbs-original");
+      url.searchParams.delete("fbs-remix");
       history.replaceState(history.state, "", url);
     }
+    // The setting is read without waiting, so FBSM is covered from the start; it is uncovered
+    // again only once the setting turns out to be off.
     coverPage(!original);
+    if (!original && !asked) {
+      chrome.storage.local.get(AUTO_OPEN).then(
+        (saved) => {
+          if (saved[AUTO_OPEN] === false) document.documentElement.classList.remove(BOARD_ON);
+        },
+        (error: unknown) => console.error("FBS Remix could not read its settings", error),
+      );
+    }
     chrome.runtime.onMessage.addListener((message, _sender, respond) => {
       if (message === "show-original") {
         document.documentElement.classList.remove(BOARD_ON);
