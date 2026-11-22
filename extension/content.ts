@@ -12,7 +12,9 @@ import { BASE_PATH, BOARD_ON, FRAME_ID, LINK_ATTR } from "../web/src/lib/host";
  * own scripts cannot reach the board's code, and its requests go out from the page's origin as before.
  * The manifest lists `board/*` in `web_accessible_resources` so that the import is allowed.
  */
-declare const chrome: { runtime: { getURL(path: string): string } };
+declare const chrome: { runtime: { getURL(path: string): string;
+  onMessage: { addListener(fn: (message: unknown, sender: unknown, respond: (value: boolean) => void) => void): void };
+} };
 const HOST_ID = "fbs-remix-host";
 
 const HOST_CSS = `
@@ -49,10 +51,10 @@ const FRAME_HTML =
  * Covers the FBSM app with the board. The app is only hidden with CSS and keeps running:
  * it is an OutSystems Reactive app, and taking its DOM away breaks its router.
  */
-function coverPage(): void {
+function coverPage(showBoard: boolean): void {
   const page = document.documentElement;
   if (document.getElementById(HOST_ID)) return;
-  page.classList.add(BOARD_ON);
+  if (showBoard) page.classList.add(BOARD_ON);
 
   const host = document.createElement("div");
   host.id = HOST_ID;
@@ -64,7 +66,9 @@ function coverPage(): void {
   frame.srcdoc = FRAME_HTML;
   // Board links open this page with their route after "#". This runs before FBSM's scripts, which may change the address.
   if (location.hash) frame.setAttribute(LINK_ATTR, location.hash);
-  frame.addEventListener("load", () => frame.contentWindow?.focus());
+  frame.addEventListener("load", () => {
+    if (page.classList.contains(BOARD_ON)) frame.contentWindow?.focus();
+  });
   const reopen = document.createElement("button");
   reopen.type = "button";
   reopen.textContent = "Open FBS Remix";
@@ -174,7 +178,19 @@ function startBoard(): void {
 
 if (window.top === window) {
   if (window.location.pathname.startsWith(BASE_PATH)) {
-    coverPage();
+    const url = new URL(location.href);
+    const original = url.searchParams.get("fbs-original") === "1";
+    if (original) {
+      url.searchParams.delete("fbs-original");
+      history.replaceState(history.state, "", url);
+    }
+    coverPage(!original);
+    chrome.runtime.onMessage.addListener((message, _sender, respond) => {
+      if (message === "show-original") {
+        document.documentElement.classList.remove(BOARD_ON);
+        respond(true);
+      }
+    });
     useTab();
   }
 } else if (window.frameElement?.id === FRAME_ID && window.parent === window.top) {

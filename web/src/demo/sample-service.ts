@@ -1,213 +1,429 @@
+import type { BookingDraft, Filters, RoomQuery } from "../lib/api";
+import { diffDays, sgtNow, timeToIndex } from "../lib/time";
+import {
+  baseDay,
+  type DemoBooking,
+  type DemoClock,
+  type DragRun,
+  coBookersNeeded,
+  DEMO_NOTICES,
+  DEMO_PEOPLE,
+  DEMO_ROOMS,
+  DEMO_USER,
+  demoFilters,
+  demoSession,
+  dragRun,
+  matches,
+  roomById,
+  roomDetails,
+  seedBookings,
+  seedTasks,
+  slotsBetween,
+} from "./fixtures";
+
+/** What an edit can change, as in the extension's `src/service.ts`. The demo applies the purpose, use type and times. */
+export interface BookingChanges {
+  start?: string;
+  end?: string;
+  purpose?: string;
+  useType?: string;
+  bookingUsage?: string;
+  courseCode?: string;
+  event?: string;
+  coBookers?: string[];
+  sendCalendarInvite?: boolean;
+  reason?: string;
+}
+
 /**
- * The demos' stand-in for `src/service.ts`, swapped in at build time: made-up rooms and free times, so the whole app
- * can run outside FBS.
- * Nothing here talks to a network. By default `book(…, true)` refuses, so even a slip cannot pretend to book.
- * The extension's demo page (built with `__FBS_DEMO_BOOKS__` by `extension/vite.demo.config.ts`) keeps pretend
- * bookings in memory instead, so reviewers can go through booking, My bookings and cancelling. They last until
- * the tab is closed or reloaded.
+ * The service behind the demo. It has the same methods, with the same replies, as the extension's `src/service.ts`; answers from the made-up data in
+ * `fixtures.ts`, and keeps what the person does (a booking, a cancellation, an answered request) in memory, so a
+ * booking made on the board shows up in My bookings. It takes no client and never sees one: there is no way
+ * from here to FBS. A method it does not have throws.
  */
-declare const __FBS_DEMO_BOOKS__: boolean | undefined;
-const PRETEND = typeof __FBS_DEMO_BOOKS__ !== "undefined" && __FBS_DEMO_BOOKS__ === true;
-const sgt = () => new Date(Date.now() + 8 * 3600_000);
-const todaySgt = () => sgt().toISOString().slice(0, 10);
-const nowIndexSgt = () => {
-  const d = sgt();
-  return d.getUTCHours() * 2 + (d.getUTCMinutes() >= 30 ? 1 : 0);
-};
 
-const TYPES = [
-  { id: "GSR", name: "Group Study Room" },
-  { id: "SR", name: "Seminar Room" },
-  { id: "PR", name: "Project Room" },
-];
-const BUILDINGS = [
-  { id: "LKS", name: "Li Ka Shing Library" },
-  { id: "SCIS1", name: "School of Computing and Information Systems 1" },
-  { id: "SOE", name: "School of Economics/School of Computing and Information Systems 2" },
-];
-const ROOMS = [
-  ["r1", "LKS GSR 2-1", "GSR", "LKS"],
-  ["r2", "LKS GSR 2-2", "GSR", "LKS"],
-  ["r3", "LKS GSR 3-1", "GSR", "LKS"],
-  ["r4", "LKS GSR 3-4", "GSR", "LKS"],
-  ["r5", "LKS GSR 4-2", "GSR", "LKS"],
-  ["r6", "SCIS1 GSR 2-1", "GSR", "SCIS1"],
-  ["r7", "SCIS1 GSR 2-3", "GSR", "SCIS1"],
-  ["r8", "SCIS1 GSR 3-2", "GSR", "SCIS1"],
-  ["r9", "SOE/SCIS2 GSR 3-1", "GSR", "SOE"],
-  ["r10", "SOE/SCIS2 GSR 4-5", "GSR", "SOE"],
-  ["r11", "SCIS1 SR 3-1", "SR", "SCIS1"],
-  ["r12", "SOE/SCIS2 SR 2-4", "SR", "SOE"],
-] as const;
+type Rec = Record<string, unknown>;
 
-/** A fixed pattern per room and day: closed at night, mostly free, a few bookings. */
-function cells(id: string, date: string): string {
-  let seed = [...(id + date)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
-  const rand = () => ((seed = (seed * 1103515245 + 12345) >>> 0) / 2 ** 32);
-  const out: string[] = [];
-  for (let i = 0; i < 48; i++) out.push(i < 16 || i >= 46 ? "c" : "f");
-  for (let n = 0; n < 4; n++) {
-    const start = 16 + Math.floor(rand() * 28);
-    const len = 1 + Math.floor(rand() * 4);
-    for (let i = start; i < Math.min(start + len, 46); i++) out[i] = rand() < 0.15 ? "p" : "b";
-  }
-  // Pretend bookings fill their half hours, as a real booking would.
-  for (const b of made) {
-    if (b.space_id !== id || b.date !== date || /cancel/i.test(b.status)) continue;
-    for (let i = slotIndex(b.start); i < slotIndex(b.end); i++) out[i] = "b";
-  }
-  return out.join("");
+/** What the person did that the tour may be waiting for. */
+export type DemoEvent = "booked" | "answered";
+
+export interface DemoOptions {
+  /** Told after each confirmed write the tour cares about. */
+  onEvent?: (event: DemoEvent) => void;
+  /** Today and the current half hour, in Singapore. */
+  clock?: () => DemoClock;
+  /** The pause that makes loading states show. Tests pass a function that returns at once. */
+  delay?: () => Promise<void>;
 }
 
-const slotIndex = (hhmm: string) => {
-  const [h, m] = hhmm.split(":").map(Number);
-  return (h ?? 0) * 2 + ((m ?? 0) >= 30 ? 1 : 0);
-};
+const text = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+const needsApproval = (room: { kind: string }) => room.kind === "cr";
+const isOff = (status: string) => /cancel|withdraw|reject/i.test(status);
 
-interface PretendBooking {
-  booking_id: string;
-  space_id: string;
-  booking_for_id: string;
-  reference: string;
-  facility: string;
-  date: string;
-  start: string;
-  end: string;
-  status: string;
-  purpose: string;
-  use_type: string;
-  fee: string;
-  co_bookers: string[];
+const USE_TYPES = [{ id: "U-PD", name: "Project Discussion" }];
+
+const defaultDelay = () => new Promise<void>((resolve) => setTimeout(resolve, 150 + Math.random() * 250));
+
+/** What the practice service tells the tour: where the free run to drag across is, and a way to start the booking over. */
+export interface DemoWorld {
+  run: DragRun;
+  /** Takes back the bookings made since practice began (and their cost), so the free run can be tried again. True if there were any. */
+  undoNewBookings(): boolean;
 }
 
-/** Bookings made in this tab, plus one to start with so My bookings has something to show. */
-const made: PretendBooking[] = [];
-let nextRef = 1;
-function pretendBook(spaceId: string, date: string, start: string, end: string, purpose: string): PretendBooking {
-  const n = nextRef++;
-  const booking = {
-    booking_id: `demo-${n}`,
-    space_id: spaceId,
-    booking_for_id: "",
-    reference: `DEMO-${String(n).padStart(4, "0")}`,
-    facility: nameOf(spaceId),
-    date,
-    start,
-    end,
-    status: "Confirmed",
-    purpose,
-    use_type: "Study",
-    fee: "0.00",
-    co_bookers: [],
-  };
-  made.push(booking);
-  return booking;
-}
-
-const filters = {
-  buildings: BUILDINGS,
-  levels: [
-    { id: "2", name: "Level 2" },
-    { id: "3", name: "Level 3" },
-    { id: "4", name: "Level 4" },
-  ],
-  facilityTypes: TYPES,
-  capacities: [
-    { id: "4", name: "4 and above" },
-    { id: "8", name: "8 and above" },
-  ],
-  equipment: [{ id: "tv", name: "TV screen" }],
-};
-
-const wait = <T>(value: T, ms = 250) => new Promise<T>((r) => setTimeout(() => r(value), ms));
-
-interface Query {
-  building?: string;
-  type?: string;
-  level?: string;
-}
-const match = (q: Query) =>
-  ROOMS.filter(([, name, type, building]) => (!q.type || q.type === type) && (!q.building || q.building === building) && (!q.level || name.includes(` ${q.level}-`))).map(
-    ([id, name]) => ({ id, name }),
-  );
-const nameOf = (id: string) => ROOMS.find((r) => r[0] === id)?.[1] ?? id;
-
-if (PRETEND) {
-  const tomorrow = new Date(Date.parse(todaySgt()) + 86_400_000).toISOString().slice(0, 10);
-  pretendBook("r6", tomorrow, "14:00", "15:00", "Project discussion");
-}
-
-export function createService() {
-  return {
-    async session() {
-      return wait({ today: todaySgt(), nowIndex: nowIndexSgt(), signedIn: true, username: "DEMO.STUDENT", userType: "Student", credits: "100.00" });
+export function createDemoService(options: DemoOptions = {}) {
+  const clockNow = options.clock ?? (() => sgtNow());
+  const delay = options.delay ?? defaultDelay;
+  const start = clockNow();
+  let credits: number = DEMO_USER.credits;
+  let counter = 100;
+  let bookings: DemoBooking[] = seedBookings(start);
+  let tasks = seedTasks(start);
+  /** Ids of the bookings made since practice began. */
+  const made = new Set<string>();
+  const world: DemoWorld = {
+    run: dragRun(start),
+    undoNewBookings() {
+      const added = bookings.filter((b) => made.has(b.booking_id));
+      for (const b of added) credits += Number(b.fee) || 0;
+      bookings = bookings.filter((b) => !added.includes(b));
+      return added.length > 0;
     },
-    announcements: () =>
-      wait({
-        announcements: [
-          {
-            title: "Frozen Period for Teaching Facilities",
-            body: '<p>Teaching facilities (seminar rooms and classrooms) <b>cannot be booked from 1 to 14 Dec</b> while the term timetable is set.</p><ul><li>Group study rooms are not affected.</li><li>Bookings made before 20 Nov stay.</li></ul><p>Questions: <a href="mailto:fbs@smu.edu.sg">fbs@smu.edu.sg</a><script>alert(1)</script><img src=x onerror="alert(2)"></p>',
-          },
-          { title: "Library level 4 closed on 28 Nov", body: "&lt;p&gt;Maintenance from 8 am to 6 pm.&lt;/p&gt;" },
-        ],
-      }),
-    filters: () => wait(filters),
-    rooms: (q: Query) => wait({ rooms: match(q) }),
-    remembered: { rooms: () => undefined, filters: () => undefined },
-    roomDetails: (id: string) =>
-      wait({
-        name: nameOf(id),
-        building: "Li Ka Shing Library",
-        type: "Group Study Room",
-        capacity: "6",
-        description: "A demo room with a whiteboard and a TV screen.",
-        term_hours: ["Mon to Fri, 8:00 to 23:00"],
-        non_term_hours: ["Mon to Fri, 8:30 to 21:00"],
-        charges: [],
-      }),
-    schedule: (date: string, ids: string[]) =>
-      wait({ date, today: todaySgt(), nowIndex: nowIndexSgt(), fetchedAt: Date.now(), rooms: ids.map((id) => ({ id, name: nameOf(id), cells: cells(id, date), info: {} })) }, 400),
-    coBookers: () => wait({ required: 0, matches: [] }),
-    async book(b: { spaceId: string; date: string; start: string; end: string; purpose?: string }, confirm = false) {
-      if (confirm && !PRETEND) throw new Error("This is a demo, so nothing can be booked.");
-      if (confirm) {
-        const n = pretendBook(b.spaceId, b.date, b.start, b.end, b.purpose ?? "");
-        return wait({
-          status: "booked",
-          booked: true,
-          bookings: [{ reference: n.reference, state: n.status, facility: n.facility, date: n.date, start: n.start, end: n.end, fee: n.fee }],
-        });
+  };
+
+  const reply = async <T>(fn: () => T): Promise<T> => {
+    await delay();
+    return fn();
+  };
+
+  /** One room on one day: its usual pattern, plus whatever the person has booked in it. */
+  function dayOf(roomId: string, date: string) {
+    const index = DEMO_ROOMS.findIndex((r) => r.id === roomId);
+    const room = DEMO_ROOMS[index]!;
+    const clock = clockNow();
+    const run = index === 0 && date === world.run.date ? world.run : undefined;
+    const { cells, info } = baseDay(index, diffDays(date, clock.today), run);
+    for (const b of bookings) {
+      if (b.space_id !== roomId || b.date !== date || isOff(b.status)) continue;
+      const { from, to } = slotsBetween(b.start, b.end);
+      for (let i = from; i < to; i++) {
+        cells[i] = /pending/i.test(b.status) ? "p" : "b";
+        info[i] = [`Booking Time: ${b.start} - ${b.end}`, /pending/i.test(b.status) ? "Waiting for approval" : "Booked by you"];
       }
-      return wait({
-        status: "preview",
-        booked: false,
-        missing: [],
-        would_book: [
-          { facility: nameOf(b.spaceId), date: b.date, start: b.start, end: b.end, purpose: b.purpose ?? "", use_type: "Study", fee: "0.00", co_bookers: [], needs_approval: false },
-        ],
-        options: {
-          use_types: [{ id: "study", name: "Study" }],
+    }
+    return { id: room.id, name: room.name, cells: cells.join(""), info };
+  }
+
+  function need(id: string): DemoBooking {
+    const found = bookings.find((b) => b.booking_id === id);
+    if (!found) throw new Error(`Booking ${id} is not in your current bookings.`);
+    return found;
+  }
+
+  /** The record a preview shows for a booking, in the field names FBS uses. */
+  const record = (b: DemoBooking, over: Partial<DemoBooking> = {}): Rec => {
+    const m = { ...b, ...over };
+    return {
+      SpaceBookingID: m.booking_id,
+      SpaceID: m.space_id,
+      SpaceName: m.facility,
+      DateText: m.date,
+      StartTime: m.start,
+      EndTime: m.end,
+      Purpose: m.purpose,
+      UseTypeName: m.use_type,
+      BookingFee: m.fee,
+      BookingReferenceNo: m.reference,
+      Status: m.status,
+    };
+  };
+
+  /** Whether every half hour from `from` to `to` is free. The booking being changed counts its own half hours as free. */
+  const wholeDayFree = (roomId: string, date: string, from: number, to: number, ignore?: DemoBooking) => {
+    const cells = dayOf(roomId, date).cells;
+    const own = ignore ? slotsBetween(ignore.start, ignore.end) : { from: 0, to: 0 };
+    for (let i = from; i < to; i++) if (cells[i] !== "f" && !(i >= own.from && i < own.to)) return false;
+    return true;
+  };
+
+  /** Checks a time against the usual rules: whole half hours, inside opening hours, in the future, free. */
+  function checkTime(roomId: string, date: string, startText: string, endText: string, ignore?: DemoBooking) {
+    if (!roomById(roomId)) throw new Error("This room is not in the practice list.");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error("Date must look like YYYY-MM-DD.");
+    if (!/^\d{1,2}:\d{2}$/.test(startText) || !/^\d{1,2}:\d{2}$/.test(endText)) throw new Error("Times must look like HH:MM.");
+    const from = timeToIndex(startText);
+    const to = timeToIndex(endText);
+    if (to <= from) throw new Error("End time must be after the start time.");
+    const clock = clockNow();
+    if (date < clock.today || (date === clock.today && from <= clock.nowIndex)) throw new Error("That time has already started. Pick a later one.");
+    if (!wholeDayFree(roomId, date, from, to, ignore)) throw new Error("Part of that time is no longer free. Pick another time.");
+    return { from, to };
+  }
+
+  const service = {
+    world,
+
+    async session(_refresh = false) {
+      return reply(() => demoSession(clockNow(), credits));
+    },
+
+    async filters(building = "", _priority?: unknown) {
+      return reply(() => demoFilters(building));
+    },
+
+    async rooms(q: RoomQuery & { fresh?: boolean; priority?: unknown; onProgress?: (done: number, total: number) => void }) {
+      return reply(() => ({ rooms: DEMO_ROOMS.filter((r) => matches(r, q)).map((r) => ({ id: r.id, name: r.name })) }));
+    },
+
+    // Nothing is kept between visits in practice, so every list is fetched (slowly) and the loading states show.
+    remembered: {
+      rooms: (_q?: RoomQuery): { rooms: { id: string; name: string }[]; at: number } | undefined => undefined,
+      filters: (_building = ""): { filters: Filters; at: number } | undefined => undefined,
+    },
+
+    /** SMU's notices (the megaphone). Made up, in the simple HTML FBS keeps its own in. */
+    async announcements() {
+      return reply(() => ({ announcements: DEMO_NOTICES.map((n) => ({ ...n })) }));
+    },
+
+    /** The room a booking is in. The booking rows already carry it; this answers for one that did not. */
+    async bookingRoom(bookingId: string, _priority?: unknown) {
+      return reply(() => need(text(bookingId)).space_id);
+    },
+
+    async roomDetails(id: string, _signal?: AbortSignal) {
+      return reply(() => {
+        const found = roomById(id);
+        if (!found) throw new Error("This room is not in the practice list.");
+        return roomDetails(found) as unknown as Rec;
+      });
+    },
+
+    async schedule(date: string, roomIds: string[], _fresh = false, _priority?: unknown, signal?: AbortSignal) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error("Date must look like YYYY-MM-DD.");
+      const ids = [...new Set((Array.isArray(roomIds) ? roomIds : []).map(text).filter(Boolean))];
+      if (ids.length === 0 || ids.length > 10) throw new Error("Give between 1 and 10 room ids.");
+      return reply(() => {
+        signal?.throwIfAborted();
+        const clock = clockNow();
+        return {
+          date,
+          today: clock.today,
+          nowIndex: clock.nowIndex,
+          rooms: ids.filter((id) => roomById(id)).map((id) => dayOf(id, date)),
+          fetchedAt: Date.now(),
+        };
+      });
+    },
+
+    async coBookers(q: { spaceId: string; date: string; start: string; end: string; search?: string; useType?: string }) {
+      return reply(() => {
+        const found = roomById(text(q.spaceId));
+        if (!found) throw new Error("Room is missing.");
+        const term = text(q.search).toLowerCase();
+        return {
+          required: coBookersNeeded(found),
+          matches: DEMO_PEOPLE.filter((p) => !term || `${p.name} ${p.email}`.toLowerCase().includes(term)).map((p) => ({
+            id: p.id,
+            label: `${p.name} <${p.email}>`,
+            credits: p.credits,
+          })),
+        };
+      });
+    },
+
+    async book(b: BookingDraft, confirm: boolean = false): Promise<Rec> {
+      const sure = confirm === true;
+      return reply(() => {
+        const found = roomById(text(b.spaceId));
+        if (!found) throw new Error("Room is missing.");
+        const times = checkTime(found.id, text(b.date), text(b.start), text(b.end));
+        const purpose = text(b.purpose);
+        const useType = USE_TYPES.find((u) => u.id === text(b.useType) || u.name === text(b.useType)) ?? (text(b.useType) ? undefined : USE_TYPES[0]);
+        if (!useType) throw new Error("Choose one of the listed use types.");
+        const fee = ((times.to - times.from) / 2) * found.rate;
+        const needed = coBookersNeeded(found);
+        const wanted = Array.isArray(b.coBookers) ? b.coBookers.map(text) : [];
+        if (wanted.some((w) => !w)) throw new Error("A co-booker is blank.");
+        const people = wanted.map((w) => DEMO_PEOPLE.find((p) => p.email.toLowerCase() === w.toLowerCase() || p.name.toLowerCase() === w.toLowerCase()));
+        if (people.some((p) => !p)) throw new Error("Choose co-bookers from the list.");
+        const approval = needsApproval(found);
+        const line = {
+          facility: found.name,
+          date: text(b.date),
+          start: text(b.start),
+          end: text(b.end),
+          purpose,
+          use_type: useType.name,
+          fee: fee.toFixed(2),
+          co_bookers: people.map((p) => `${p!.name} <${p!.email}>`),
+          needs_approval: approval,
+        };
+        const choices = {
+          use_types: USE_TYPES,
           booking_usages: [],
           course_codes: [],
           events: [],
           academic_use_type: "",
-          co_bookers_required: 0,
-          needs_approval: false,
-        },
+          co_bookers_required: needed,
+          needs_approval: approval,
+        };
+        const missing = [
+          ...(purpose ? [] : ["purpose"]),
+          ...(needed !== wanted.length ? [`co_bookers (exactly ${needed} needed, ${wanted.length} given)`] : []),
+        ];
+        if (missing.length > 0 || !sure) {
+          return {
+            status: missing.length > 0 ? "needs_input" : "preview",
+            booked: false,
+            ...(missing.length > 0 ? { missing } : {}),
+            would_book: [line],
+            options: choices,
+            next: missing.length > 0 ? "Supply the missing fields and call again." : "Nothing has been booked. Call again with confirm=true to submit this booking.",
+          };
+        }
+        if (fee > credits) {
+          return { status: "rejected", booked: false, errors: ["You do not have enough e-credits for this booking."] };
+        }
+        counter += 1;
+        const created: DemoBooking = {
+          booking_id: `SB-${counter}`,
+          space_id: found.id,
+          booking_for_id: "P-0",
+          reference: `BK-${20400 + counter}`,
+          facility: found.name,
+          date: line.date,
+          start: line.start,
+          end: line.end,
+          status: approval ? "Pending approval" : "Confirmed",
+          purpose,
+          use_type: useType.name,
+          fee: line.fee,
+          co_bookers: line.co_bookers,
+        };
+        bookings = [...bookings, created];
+        made.add(created.booking_id);
+        credits -= fee;
+        options.onEvent?.("booked");
+        return {
+          status: "booked",
+          booked: true,
+          bookings: [{ reference: created.reference, state: created.status, facility: created.facility, date: created.date, start: created.start, end: created.end, fee: created.fee }],
+        };
       });
     },
-    bookings: () => wait({ bookings: made.map((b) => ({ ...b })) }),
-    tasks: () => wait({ tasks: [] }),
-    async cancel(ids: string[], _reason = "", confirm = false) {
-      const targets = made.filter((b) => ids.includes(b.booking_id));
-      if (!PRETEND || targets.length === 0) throw new Error("This is a demo.");
-      if (!confirm) return wait({ status: "preview", cancelled: false, would_cancel: targets.map((b) => ({ ...b })), cancellation_fees: [] });
-      for (const b of targets) b.status = "Cancelled";
-      return wait({ status: "cancelled", cancelled: true, fbs_messages: [] });
+
+    async bookings(search = "") {
+      return reply(() => {
+        const term = text(search).toLowerCase();
+        const list = bookings.filter((b) => !term || [b.facility, b.purpose, b.reference, b.date].some((v) => v.toLowerCase().includes(term)));
+        return { bookings: list.map((b) => ({ ...b, co_bookers: [...b.co_bookers] })) };
+      });
     },
-    edit: () => Promise.reject(new Error(PRETEND ? "Editing is not part of the demo. Cancel the booking and book again instead." : "This is a demo.")),
-    transfer: () => Promise.reject(new Error("This is a demo.")),
-    respondToTask: () => Promise.reject(new Error("This is a demo.")),
+
+    async cancel(ids: string[], reason = "", confirm: boolean = false): Promise<Rec> {
+      const sure = confirm === true;
+      const list = (Array.isArray(ids) ? ids : []).map(text).filter(Boolean);
+      if (list.length === 0) throw new Error("Choose at least one booking to cancel.");
+      return reply(() => {
+        const targets = list.map(need);
+        if (!sure) {
+          return {
+            status: "preview",
+            cancelled: false,
+            would_cancel: targets.map((b) => ({ ...b })),
+            cancellation_fees: targets.map((b) => ({ id: b.booking_id, name: "0.00" })),
+            next: "Nothing has been cancelled. Call again with confirm=true to cancel.",
+          };
+        }
+        void reason;
+        for (const t of targets) {
+          credits += Number(t.fee) || 0;
+          bookings = bookings.map((b) => (b === t ? { ...b, status: "Cancelled" } : b));
+        }
+        return { status: "cancelled", cancelled: true, fbs_messages: ["Cancelled in practice mode."] };
+      });
+    },
+
+    async edit(id: string, changes: BookingChanges, confirm: boolean = false): Promise<Rec> {
+      const sure = confirm === true;
+      return reply(() => {
+        const current = need(text(id));
+        const next: Partial<DemoBooking> = {
+          start: changes.start ?? current.start,
+          end: changes.end ?? current.end,
+          purpose: changes.purpose === undefined ? current.purpose : text(changes.purpose),
+          use_type: changes.useType ? (USE_TYPES.find((u) => u.id === changes.useType || u.name === changes.useType)?.name ?? current.use_type) : current.use_type,
+        };
+        if (next.start !== current.start || next.end !== current.end) checkTime(current.space_id, current.date, next.start!, next.end!, current);
+        const hours = (slotsBetween(next.start!, next.end!).to - slotsBetween(next.start!, next.end!).from) / 2;
+        next.fee = (hours * (roomById(current.space_id)?.rate ?? 1)).toFixed(2);
+        if (!sure) return { status: "preview", current: record(current), proposed: record(current, next), edit_fees: { List: [] } };
+        bookings = bookings.map((b) => (b === current ? { ...b, ...next } : b));
+        return { status: "updated", message: "Updated in practice mode.", bookings: bookings.map((b) => ({ ...b })) };
+      });
+    },
+
+    async tasks(search = "") {
+      return reply(() => {
+        const term = text(search).toLowerCase();
+        const list = tasks.filter((t) => !term || JSON.stringify(t).toLowerCase().includes(term));
+        return { tasks: list.map((t) => ({ ...t })) };
+      });
+    },
+
+    async respondToTask(id: string, action: "confirm" | "reject", comments = "", confirm: boolean = false): Promise<Rec> {
+      const sure = confirm === true;
+      if (action !== "confirm" && action !== "reject") throw new Error("Choose to confirm or reject the request.");
+      return reply(() => {
+        const task = tasks.find((t) => t.ActivityID === text(id));
+        if (!task) throw new Error(`Task ${text(id)} is not in your pending tasks.`);
+        const request = { Comments: text(comments), MyTaskActionList: { List: [{ ActivityID: task.ActivityID, SpaceBookingID: task.AttachedObjectID, ReferenceNo: task.ReferenceNo }] } };
+        if (!sure) return { status: "preview", action, task: { ...task }, request };
+        tasks = tasks.filter((t) => t !== task);
+        options.onEvent?.("answered");
+        return {
+          status: "submitted",
+          fbs_response: { IsSuccess: true, Message: action === "confirm" ? "Accepted in practice mode. Nothing was sent." : "Declined in practice mode. Nothing was sent." },
+          pending_tasks: tasks.map((t) => ({ ...t })),
+        };
+      });
+    },
   };
+  return service;
 }
+
+type DemoService = ReturnType<typeof createDemoService>;
+
+/**
+ * Anything the practice service does not have is an error, not a quiet nothing. The one the app calls is
+ * always this object, so a method added to the real service later cannot slip through to a real request.
+ */
+function guarded(service: DemoService): DemoService {
+  return new Proxy(service, {
+    get(target, prop, receiver) {
+      if (prop in target || typeof prop === "symbol" || prop === "then") return Reflect.get(target, prop, receiver);
+      throw new Error(`"${String(prop)}" is not available in practice mode.`);
+    },
+  });
+}
+
+const eventListeners = new Set<(event: DemoEvent) => void>();
+
+/** Calls `fn` when the person does something in the practice copy that the tour is waiting for. */
+export function onDemoEvent(fn: (event: DemoEvent) => void): () => void {
+  eventListeners.add(fn);
+  return () => eventListeners.delete(fn);
+}
+
+let instance: DemoService | undefined;
+
+/** The practice service for the current practice run. A new run starts from the made-up data again. */
+export function demoService(): DemoService {
+  return (instance ??= guarded(createDemoService({ onEvent: (event) => eventListeners.forEach((fn) => fn(event)) })));
+}
+
+export { demoService as createService };
+
+/** The stretch of the first room the tour asks the person to drag across, in the current practice run. */
+export const demoRun = (): DragRun => demoService().world.run;

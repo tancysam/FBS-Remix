@@ -527,6 +527,7 @@ export function BookingPanel({ fields, onFields, selection, date, today, bounds,
   return (
     <aside
       aria-label="Booking"
+      data-tour="booking"
       data-done={step === "done" ? "" : undefined}
       onKeyDown={(e) => e.key === "Escape" && onClose()}
       className={clsx(

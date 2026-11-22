@@ -286,7 +286,7 @@ export function QuickBook({
 
   const otherDays = Array.from({ length: 6 }, (_, i) => addDays(clock.today, i + 1));
   const controls = (
-    <div className="flex flex-col gap-4">
+    <div data-tour="quick" className="flex flex-col gap-4">
       <Field label="When">
         <Segmented label="When" value={when} options={WHEN} onChange={setWhen} />
         {when === "day" && (

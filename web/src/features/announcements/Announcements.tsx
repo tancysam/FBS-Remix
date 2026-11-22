@@ -115,6 +115,7 @@ export function NoticesButton({ list, onOpen }: { list: Announcement[]; onOpen: 
       trigger={
         <button
           type="button"
+          data-tour="notices"
           aria-label={unread.length ? `Notices from SMU, ${unread.length} new` : "Notices from SMU"}
           className="relative flex size-10 shrink-0 items-center justify-center rounded-control text-ink-2 transition-colors hover:bg-surface-2 hover:text-ink active:bg-line"
         >

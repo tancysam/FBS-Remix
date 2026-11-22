@@ -148,7 +148,8 @@ The account chip in the header shows who is signed in and a meter for today's
 most used room type. Its panel shows your account and e-credits, a bar for each
 room type booked on the chosen day, the types you have not touched with their
 whole allowance, and the app's settings: theme, keyboard shortcuts and the
-original site.
+original site. Choose **Demo** in this panel to open the practice board in a
+new tab.
 
 Each room type has its own daily allowance, and bookings add up across every
 room of that type. FBS does not send these limits, so the extension keeps a

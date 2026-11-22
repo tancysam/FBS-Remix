@@ -70,7 +70,7 @@ const Badge = ({ count }: { count: number }) => (
 function BottomNav({ session, page }: { session?: SessionInfo; page: Page }) {
   const pending = usePending(session);
   return (
-    <nav aria-label="Main" className="flex shrink-0 gap-1 border-t border-line bg-surface px-2 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] sm:hidden">
+    <nav aria-label="Main" data-tour="bottom-nav" className="flex shrink-0 gap-1 border-t border-line bg-surface px-2 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] sm:hidden">
       {NAV.map((item) => (
         <a
           key={item.page}
@@ -124,7 +124,7 @@ function Header({
         <span className="hidden whitespace-nowrap xl:block">FBS Remix</span>
       </a>
       {page === "find" && session?.signedIn ? (
-        <div className="min-w-0 sm:hidden">
+        <div data-tour="switch" className="min-w-0 sm:hidden">
           <Segmented label="How to find a room" className="w-48 max-w-full" value={view} options={FINDER_VIEWS} onChange={setView} />
         </div>
       ) : (

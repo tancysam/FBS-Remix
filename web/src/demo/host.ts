@@ -14,3 +14,6 @@ export function showOriginalSite(): void {
 export function onBoardShown(_fn: () => void): () => void {
   return () => {};
 }
+/** The demo page is already the demo, so its welcome note has nothing to link to. */
+export const demoUrl = (): string | null => null;
+export const IS_DEMO = true;

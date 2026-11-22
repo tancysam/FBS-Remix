@@ -14,7 +14,7 @@ const mail = (address: string) => (
  */
 export function TermsDeclaration({ accepted, onChange }: { accepted: boolean; onChange: (accepted: boolean) => void }) {
   return (
-    <section aria-labelledby="terms-heading" className="flex flex-col gap-3 rounded-panel border border-line px-3 py-3">
+    <section aria-labelledby="terms-heading" data-tour="terms" className="flex flex-col gap-3 rounded-panel border border-line px-3 py-3">
       <h4 id="terms-heading" className="text-sm font-semibold">
         Acknowledgement and declaration
       </h4>
