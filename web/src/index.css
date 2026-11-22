@@ -1,0 +1,529 @@
+@import "tailwindcss";
+/* The shared controls (ui/kit.tsx) and their scale: spacing, radii, control sizes, motion. In the `kit` layer, below Tailwind's utilities. */
+@import "./ui/kit.css" layer(kit);
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Allo (OFL-1.1, license in fonts/OFL.txt). Vite inlines it into the bundle, since a srcdoc frame cannot load
+   separate assets, so the bundled font contains Western European characters, weights 400 to 600
+   (the app uses no others), roundness fixed. */
+@font-face {
+  font-family: "Allo";
+  src: url("./fonts/AlloVariable.woff2") format("woff2");
+  font-weight: 400 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+/*
+ * Design tokens. Components use these names only, so light and dark stay in step.
+ * Status colours always come with a second cue (pattern, icon or label), never colour alone.
+ */
+:root {
+  --bg: #f6f7f9;
+  --surface: #ffffff;
+  --surface-2: #f1f3f6;
+  --line: #e2e5eb;
+  --line-strong: #cbd0da;
+  --ink: #141a2e;
+  --ink-2: #4b5468;
+  --ink-3: #5e687c;
+  --brand: #1d4ed8;
+  --brand-ink: #ffffff;
+  --brand-soft: #e3eafc;
+  --gold: #a9812f;
+  --free: #ffffff;
+  --free-line: #9aa3b5;
+  --free-ink: #141a2e;
+  --busy: #8b92a3;
+  --busy-ink: #ffffff;
+  --pending: rgb(255 216 77 / 0.4);
+  --pending-ink: #4a3b00;
+  --pending-line: rgb(184 138 26 / 0.45);
+  --unavailable: #eceef2;
+  --past: rgb(20 26 46 / 0.14);
+  --danger: #c0362c;
+  --danger-soft: #fdecea;
+  --ok: #17794a;
+  --ok-soft: #e3f5ea;
+  --warn-soft: #fff4d6;
+  --shadow: 0 1px 2px rgb(20 26 46 / 0.06), 0 8px 24px rgb(20 26 46 / 0.08);
+}
+
+.dark {
+  --bg: #07090d;
+  --surface: #0b0d12;
+  --surface-2: #151922;
+  --line: #262c3a;
+  --line-strong: #364056;
+  --ink: #eceff6;
+  --ink-2: #b0b8c9;
+  --ink-3: #a1aabe;
+  --brand: #7aa2ff;
+  --brand-ink: #05070c;
+  --brand-soft: #182447;
+  --gold: #e3c07a;
+  --free: #0b0d12;
+  --free-line: #8a94aa;
+  --free-ink: #eceff6;
+  --busy: #565f72;
+  --busy-ink: #ffffff;
+  --pending: rgb(255 216 77 / 0.2);
+  --pending-ink: #ffe58a;
+  --pending-line: rgb(255 216 77 / 0.5);
+  --unavailable: #151922;
+  --past: rgb(0 0 0 / 0.38);
+  --danger: #ff8a7f;
+  --danger-soft: #3b1a18;
+  --ok: #6fd69c;
+  --ok-soft: #153524;
+  --warn-soft: #3a2f12;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 8px 24px rgb(0 0 0 / 0.45);
+}
+
+/* Keyboard focus outline colour, used by the rule in ui/kit.css. */
+:root {
+  --focus-outline: var(--brand);
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-brand: var(--brand);
+  --color-brand-ink: var(--brand-ink);
+  --color-brand-soft: var(--brand-soft);
+  --color-gold: var(--gold);
+  --color-free: var(--free);
+  --color-free-line: var(--free-line);
+  --color-free-ink: var(--free-ink);
+  --color-busy: var(--busy);
+  --color-busy-ink: var(--busy-ink);
+  --color-pending: var(--pending);
+  --color-pending-ink: var(--pending-ink);
+  --color-unavailable: var(--unavailable);
+  --color-past: var(--past);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-ok: var(--ok);
+  --color-ok-soft: var(--ok-soft);
+  --color-warn-soft: var(--warn-soft);
+  --shadow-pop: var(--shadow);
+  --font-sans: "Allo", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+@theme {
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  /*
+   * Corners. The kit's controls and Tailwind's `rounded-*` read the same names, so use these instead of
+   * rounded-lg/xl/2xl. A rounded thing inside another is 4px tighter, so the two curves keep step.
+   * control: buttons, fields, chips, the segmented switch, small bordered or filled blocks.
+   * inner: what sits inside a control or a list (segment, menu row, list row, tooltip, small icon button).
+   * panel: cards, popovers, bars that float over the page.
+   * surface: dialogs, sheets, the command palette.
+   */
+  --radius-inner: 0.625rem;
+  --radius-control: 0.875rem;
+  --radius-panel: 1.25rem;
+  --radius-surface: 1.5rem;
+  --radius-pill: 9999px;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+html,
+body {
+  overscroll-behavior: none;
+}
+
+@layer base {
+  button,
+  a,
+  summary,
+  label,
+  select,
+  [role="button"] {
+    touch-action: manipulation;
+  }
+  button,
+  summary,
+  nav a {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+}
+
+@media (pointer: coarse) {
+  input,
+  textarea,
+  select {
+    font-size: 16px;
+  }
+}
+
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+  font-feature-settings: "tnum" 1;
+}
+
+/*
+ * Keyboard focus is drawn by the rule in ui/kit.css, in the colour of `--focus-outline`.
+ * A slot on the board keeps its own shape and shows keyboard focus as a ring inside its edges,
+ * drawn above the selection so neither the selection nor the neighbouring slots cut it off.
+ * The rules name the board (`data-board` on the grid), because the days of the kit's calendar are gridcells too.
+ */
+[data-board] [role="gridcell"],
+[data-pointer] [data-nav] {
+  --focus-outline: transparent;
+}
+[data-board] [role="gridcell"]:focus-visible::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  z-index: 7;
+  border-radius: inherit;
+  box-shadow:
+    inset 0 0 0 2px var(--ink),
+    inset 0 0 0 3px var(--surface);
+  pointer-events: none;
+}
+
+[data-pointer] [data-nav]:focus-visible::after {
+  content: none;
+}
+
+/*
+ * Free is the page colour with a `--free-line` outline per half hour; booked is one solid grey bar, kept at 3:1
+ * against free in both themes and no darker, because most of the board is booked. Colour is kept for what needs
+ * attention: pending (see-through amber, diagonal lines) and your own bookings (brand).
+ * Unavailable is dotted, so no state is told apart by colour alone.
+ */
+.cell-pending {
+  background-image: repeating-linear-gradient(135deg, transparent 0 7px, var(--pending-line) 7px 8px);
+}
+.cell-unavailable {
+  background-image: radial-gradient(circle, var(--line-strong) 1px, transparent 1.5px);
+  background-size: 8px 8px;
+}
+
+/*
+ * A finger resting on a free slot fills it from the left while the hold counts (lib/hold.ts). It is linear because
+ * it shows time passing, and it starts 80ms late so a quick scroll never flashes it: 80 + 270 is `HOLD_MS`.
+ * Letting go early removes it at once. With reduced motion it fades in place instead.
+ */
+[data-holding]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--brand);
+  opacity: 0.3;
+  pointer-events: none;
+  transform-origin: left;
+  animation: hold-fill 270ms linear 80ms both;
+}
+@keyframes hold-fill {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+/*
+ * On a touch screen the ends of the chosen time are knobs a finger can take: wider than they look and centred on
+ * the edge. Only sideways moves resize, so a vertical swipe that starts on one still scrolls the rooms.
+ */
+@media (pointer: coarse) {
+  .sel-handle {
+    width: 2.25rem;
+    touch-action: pan-y;
+  }
+  .sel-handle[data-handle="start"] {
+    left: -1.125rem;
+  }
+  .sel-handle[data-handle="end"] {
+    right: -1.125rem;
+  }
+  .sel-handle::before {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 0.5rem;
+    height: 1.25rem;
+    translate: -50% -50%;
+    border-radius: 999px;
+    border: 2px solid var(--brand);
+    background: var(--surface);
+    box-shadow: var(--shadow);
+  }
+}
+
+.scroll-none {
+  scrollbar-width: none;
+}
+.scroll-none::-webkit-scrollbar {
+  display: none;
+}
+
+.scroll-thin {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+
+@keyframes pulse-soft {
+  50% {
+    opacity: 0.45;
+  }
+}
+/* In the components layer, so a `rounded-*` class can give a placeholder the corners of what it stands for. */
+@layer components {
+  .skeleton {
+    animation: pulse-soft 1.4s ease-in-out infinite;
+    background: var(--surface-2);
+    border-radius: 6px;
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+.rise {
+  animation: rise 0.16s var(--ease-out);
+}
+
+.sheet {
+  transition: transform 500ms var(--ease-drawer);
+}
+@starting-style {
+  .sheet {
+    transform: translateY(100%);
+  }
+}
+@variant lg {
+  .sheet {
+    transition:
+      opacity 180ms var(--ease-out),
+      transform 180ms var(--ease-out);
+  }
+  @starting-style {
+    .sheet {
+      opacity: 0;
+      transform: translateX(24px);
+    }
+  }
+}
+
+[data-input="keys"] :is(.rise, .sheet) {
+  animation: none !important;
+  transition: none !important;
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+/*
+ * DoorCat (ui/DoorCat.tsx): the wait scene. The base styles are the calm still (door open, cat sitting
+ * in the doorway), so reduced motion just never starts the loop. One 5.2 s loop; every change is a
+ * steps() jump on transform or opacity, so it stays on the compositor. The 0.4 s walk cycle divides
+ * the loop, so the cat's feet keep their phase from one pass to the next.
+ *   0.00 closed   0.40 door opens   0.88 cat sits in the light   1.20 walks out (10 steps of 2 px)
+ *   2.20 sits, 2.50 turns round   2.80 walks back in   3.80 sits   4.32 door closes   4.80 closed
+ */
+.dc {
+  position: relative;
+  display: block;
+  width: fit-content;
+  aspect-ratio: 56 / 32;
+  overflow: hidden;
+}
+.dc svg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: block;
+  height: 100%;
+}
+.dc-bg,
+.dc-spill,
+.dc-sit {
+  width: 100%;
+}
+.dc-lit {
+  position: absolute;
+  inset: 0;
+}
+.dc-cat {
+  position: absolute;
+  top: calc(100% * 17 / 32);
+  left: calc(100% * 15 / 56);
+  width: calc(100% * 15 / 56);
+  height: calc(100% * 11 / 32);
+  overflow: hidden;
+}
+.dc-walk {
+  width: 400%;
+  opacity: 0;
+}
+.dc-door {
+  width: 600%;
+  transform: translateX(calc(-100% * 5 / 6));
+}
+
+@keyframes dc-door {
+  0%,
+  92.3077%,
+  100% {
+    transform: translateX(0);
+  }
+  7.6923%,
+  90% {
+    transform: translateX(calc(-100% / 6));
+  }
+  10%,
+  87.6923% {
+    transform: translateX(calc(-100% * 2 / 6));
+  }
+  12.3077%,
+  85.3846% {
+    transform: translateX(calc(-100% * 3 / 6));
+  }
+  14.6154%,
+  83.0769% {
+    transform: translateX(calc(-100% * 4 / 6));
+  }
+  16.9231% {
+    transform: translateX(calc(-100% * 5 / 6));
+  }
+}
+@keyframes dc-lit {
+  0%,
+  92.3077%,
+  100% {
+    opacity: 0;
+  }
+  7.6923% {
+    opacity: 1;
+  }
+}
+@keyframes dc-cat {
+  0% {
+    transform: translateX(0) scaleX(1);
+  }
+  23.0769% {
+    transform: translateX(0) scaleX(1);
+    animation-timing-function: steps(10, end);
+  }
+  42.3077% {
+    transform: translateX(calc(100% * 20 / 15)) scaleX(1);
+  }
+  48.0769% {
+    transform: translateX(calc(100% * 20 / 15)) scaleX(-1);
+  }
+  53.8462% {
+    transform: translateX(calc(100% * 20 / 15)) scaleX(-1);
+    animation-timing-function: steps(10, end);
+  }
+  73.0769% {
+    transform: translateX(0) scaleX(-1);
+  }
+  92.3077%,
+  100% {
+    transform: translateX(0) scaleX(1);
+  }
+}
+@keyframes dc-rest {
+  0%,
+  42.3077%,
+  73.0769%,
+  100% {
+    opacity: 1;
+  }
+  23.0769%,
+  53.8462% {
+    opacity: 0;
+  }
+}
+@keyframes dc-gait {
+  0%,
+  42.3077%,
+  73.0769%,
+  100% {
+    opacity: 0;
+  }
+  23.0769%,
+  53.8462% {
+    opacity: 1;
+  }
+}
+@keyframes dc-stride {
+  to {
+    transform: translateX(-100%);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .dc-door {
+    animation: dc-door 5.2s steps(1, end) infinite;
+  }
+  .dc-lit {
+    animation: dc-lit 5.2s steps(1, end) infinite;
+  }
+  .dc-cat {
+    animation: dc-cat 5.2s steps(1, end) infinite;
+  }
+  .dc-sit {
+    animation: dc-rest 5.2s steps(1, end) infinite;
+  }
+  .dc-walk {
+    animation:
+      dc-gait 5.2s steps(1, end) infinite,
+      dc-stride 0.4s steps(4, end) infinite;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+  .rise {
+    animation: fade 150ms ease !important;
+  }
+  /* The hold still has to show it is counting, so it keeps its length and only stops travelling. */
+  [data-holding]::before {
+    animation: fade 270ms linear 80ms both !important;
+  }
+  .sheet {
+    transition: opacity 150ms ease !important;
+  }
+  @starting-style {
+    .sheet {
+      transform: none;
+      opacity: 0;
+    }
+  }
+}

@@ -1,0 +1,19 @@
+node_modules/
+dist/
+release/
+.env
+*.log
+.claude/
+.scan-codebase/
+
+# The FBS API reference and the scripts that regenerate it stay in the private dev repository.
+docs/fbsm/
+__pycache__/
+*.pyc
+
+# Local tooling and design studies, not part of the app
+.agents/
+skills-lock.json
+docs/icon-*/
+docs/prototypes/
+web/demo/
