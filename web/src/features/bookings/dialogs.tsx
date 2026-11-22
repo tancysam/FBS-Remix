@@ -18,6 +18,10 @@ type Phase = "form" | "preview" | "done";
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : "Something went wrong. Try again.");
 
+/** "Wed 25 Nov, 10:30 – 13:30", or just the times when the date is missing. */
+const whenText = (date: string, start: string, end: string, today: string) =>
+  `${date ? `${friendlyDate(date, today)}, ` : ""}${start} – ${end}`;
+
 /**
  * `useModal` registers the close handler once, so Escape keeps the first `onClose`
  * it saw — which predates the confirm result. Route through a ref so every close
@@ -29,15 +33,17 @@ function useCloseRef(close: () => void) {
   return () => ref.current();
 }
 
-/** Renders the outcome of a confirmed change honestly, including the ambiguous ones. */
-function Outcome({ reply, success }: { reply: Rec; success: Status[] }) {
+/**
+ * Renders the outcome of a confirmed change honestly, including the ambiguous ones. A success says what is now true
+ * (`title`, and the booking in `children`), not just that FBS answered.
+ */
+function Outcome({ reply, success, title, children }: { reply: Rec; success: Status[]; title: string; children?: ReactNode }) {
   const status = str(reply["status"]);
   const message = str(reply["message"]);
   if (success.includes(status)) {
     return (
-      <Notice tone="ok" title="Done">
-        {message && <p>{message}</p>}
-        <p>FBS confirmed the change.</p>
+      <Notice tone="ok" title={title}>
+        {children}
       </Notice>
     );
   }
@@ -125,7 +131,11 @@ export function CancelDialog({
     },
   });
 
+  // While FBS is cancelling, the dialog stays open: closing it would skip the outcome and the refresh of My bookings.
+  const sending = run.isPending && phase === "preview";
+
   const close = () => {
+    if (sending) return;
     if (!result) {
       onClose();
       return;
@@ -152,7 +162,7 @@ export function CancelDialog({
           <Button variant="primary" data-autofocus onClick={close}>Done</Button>
         ) : (
           <>
-            <Button onClick={close}>Back</Button>
+            <Button disabled={sending} onClick={close}>Back</Button>
             {phase === "form" && (
               <Button
                 variant="danger"
@@ -202,24 +212,48 @@ export function CancelDialog({
         )}
         {phase === "preview" && preview && (
           <>
-            <p className="text-ink-2">Nothing is cancelled yet. This is what will happen:</p>
+            <p className="text-ink-2">
+              Check before you cancel. Nothing is cancelled yet. {ids.length > 1 ? "These bookings" : "This booking"} will be cancelled:
+            </p>
             <ul className="flex flex-col gap-1.5 text-[13px]">
               {listOf(preview["would_cancel"]).map((r, i) => {
                 const d = describeRecord(r);
                 const fee = feeById(preview["cancellation_fees"]).get(str(r["booking_id"]));
                 return (
                   <li key={i} className="rounded-control border border-line bg-surface-2 px-3 py-2">
-                    <span className="font-medium">{d.facility}</span> · {d.date} {d.start} – {d.end}
-                    {fee !== undefined && fee !== "" && <span className="text-ink-3"> · fee {fee}</span>}
+                    <p className="font-medium">{d.facility}</p>
+                    <p className="text-ink-2">
+                      {whenText(d.date, d.start, d.end, today)}
+                      {d.reference && ` · ${d.reference}`}
+                    </p>
+                    {fee !== undefined && fee !== "" && (
+                      <p className="text-ink-2">{Number(fee) > 0 ? `Cancellation fee: ${creditText(fee)} e-credits` : "No cancellation fee"}</p>
+                    )}
                   </li>
                 );
               })}
             </ul>
+            {draftReason && <p className="text-[13px] text-ink-2">Reason: {draftReason}</p>}
+            <p className="text-[13px] text-ink-2">FBS has no undo. Once cancelled, anyone can book this time.</p>
+            {sending && (
+              <p className="text-[13px] font-medium" role="status">
+                Cancelling with FBS. This can take a few seconds.
+              </p>
+            )}
           </>
         )}
         {phase === "done" && result && (
           <>
-            <Outcome reply={result} success={["cancelled"]} />
+            <Outcome reply={result} success={["cancelled"]} title={ids.length > 1 ? `${ids.length} bookings cancelled` : "Booking cancelled"}>
+              <ul className="flex flex-col gap-0.5">
+                {targets.map((b) => (
+                  <li key={b.booking_id}>
+                    <span className="font-medium">{b.facility}</span> · {whenText(b.date, b.start, b.end, today)}
+                  </li>
+                ))}
+              </ul>
+              <p>{targets.length > 1 ? "They are" : "It is"} no longer yours, and the time is open to others.</p>
+            </Outcome>
             {messagesOf(result["fbs_messages"]).map((m, i) => (
               <p key={i} className="text-[13px] text-ink-2">{m}</p>
             ))}
@@ -298,7 +332,11 @@ export function EditDialog({
   const changed = purpose.trim() !== b.purpose || useType.trim() !== b.use_type || start !== b.start || end !== b.end;
   const invalid = !purpose.trim() ? "Give a purpose." : end <= start ? "End time must be after the start time." : "";
 
+  // While FBS is saving, the dialog stays open: closing it would skip the outcome and the refresh of My bookings.
+  const sending = run.isPending && phase === "preview";
+
   const close = () => {
+    if (sending) return;
     if (result) onDone(result, ["updated"], "Booking updated.");
     else onClose();
   };
@@ -310,7 +348,7 @@ export function EditDialog({
           <Button variant="primary" data-autofocus onClick={close}>Done</Button>
         ) : (
           <>
-            <Button onClick={close}>Back</Button>
+            <Button disabled={sending} onClick={close}>Back</Button>
             {phase === "form" && (
               <Button
                 variant="primary"
@@ -394,11 +432,21 @@ export function EditDialog({
           <>
             <p className="text-ink-2">Nothing is saved yet. This is what will change:</p>
             <Proposal current={(preview["current"] ?? {}) as Rec} proposed={(preview["proposed"] ?? {}) as Rec} fees={preview["edit_fees"]} />
+            {sending && (
+              <p className="text-[13px] font-medium" role="status">
+                Saving the change with FBS. This can take a few seconds.
+              </p>
+            )}
           </>
         )}
         {phase === "done" && result && (
           <>
-            <Outcome reply={result} success={["updated"]} />
+            <Outcome reply={result} success={["updated"]} title="Booking updated">
+              <p>
+                <span className="font-medium">{b.facility}</span> · {whenText(b.date, draft?.start ?? b.start, draft?.end ?? b.end, today)}
+              </p>
+              {draft?.purpose && <p>{draft.purpose}</p>}
+            </Outcome>
             {result["replaced_by"] && (
               <p className="text-[13px] text-ink-2">
                 The booking was re-created as {str((result["replaced_by"] as Rec)["reference"])} — the old reference no longer applies.
