@@ -15,15 +15,15 @@ Load `extension/dist` with Load unpacked in `chrome://extensions` (Developer
 mode on). After a build, or after `npm run dev` rebuilds, click reload on the
 FBS Remix card, then reload the FBS tab. Content scripts are not hot-reloaded.
 
-There is no demo mode. The tests run against a fake FBS site in
-`test/fake-site.ts`.
+The tests run against a fake FBS site in `test/fake-site.ts`.
 
 ## Repository layout
 
 - `extension/` - the Manifest V3 extension: `manifest.json` (without a
   version), the toolbar popup and icons in `public/`, the icon sources in
   `assets/icon/`, `content.ts` (a small loader that both frames run) and the
-  build (`build.mjs`, `vite.board.config.ts`, `vite.config.ts`).
+  build (`build.mjs`, `vite.board.config.ts`, `vite.demo.config.ts`,
+  `vite.config.ts`).
 - `src/` - the FBS integration, which speaks the OutSystems protocol of the
   real site.
 - `web/` - the board itself (React 19, Vite, Tailwind 4, TanStack Query,
@@ -34,8 +34,9 @@ There is no demo mode. The tests run against a fake FBS site in
 ## What ships
 
 `npm run build` runs `extension/build.mjs`, which empties `extension/dist/` and
-runs two builds: `vite.board.config.ts` for `dist/board/`, then
-`vite.config.ts` for the loader and the copied files. It writes:
+runs three builds: `vite.board.config.ts` for `dist/board/`,
+`vite.demo.config.ts` for `dist/demo/`, then `vite.config.ts` for the loader
+and the copied files. It writes:
 
 - `content.js` - the small loader that Chrome runs in the FBSM page and in the
   board's frame (from `extension/content.ts`);
@@ -43,6 +44,10 @@ runs two builds: `vite.board.config.ts` for `dist/board/`, then
   ES modules that only the board's frame imports (from `web/src/main.tsx`);
 - `board/FloorScene.js` - the 3D map and three.js, loaded the first time the
   Map page opens;
+- `demo.html` (from `extension/public/`), `demo/demo.js` and
+  `demo/FloorScene.js` - the demo page, a second build of the whole board on
+  sample data (from `web/src/demo/main.tsx`). It is an extension page of its
+  own, not web accessible;
 - `manifest.json` - `extension/manifest.json` with the version from
   `package.json`;
 - `popup.html`, `popup.js` and `icons/icon-{16,32,48,128}.png` - copied from
