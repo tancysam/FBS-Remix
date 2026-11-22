@@ -6,14 +6,15 @@ A Chrome extension for booking SMU facilities through FBS Mobile
 > [!IMPORTANT]
 > Hi! This extension was created to improve the experience of SMU students using
 > the Facility Booking System (FBS). While FBS already does its job of allowing
-> students to book rooms on campus, I felt that the overall user experience could
-> be significantly improved.
+> students to book rooms on campus with a very reliable system, I felt that I could 
+> try my hand at improving the user experience.
 >
 > Also, I'm currently procrastinating and avoiding studying for finals, so...
 > yeah, this seemed like a lot more fun!
 >
 > If you encounter any issues or have suggestions for improvements, feel free to
-> open an issue on GitHub or contact me directly.
+> open an issue on GitHub or contact me directly. I develop at my own pace, so do
+> know there is no warranty for this extension!
 >
 > Enjoy, and happy booking!
 
