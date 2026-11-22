@@ -1,10 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import clsx from "clsx";
-import { Ban, ChevronDown, Coins, Keyboard, Megaphone, Undo2 } from "lucide-react";
+import { Ban, ChevronDown, Coins, Keyboard, Megaphone, Play, Undo2 } from "lucide-react";
 import { useState } from "react";
 import { api, keys } from "../../lib/api";
 import { credits as creditText } from "../../lib/format";
-import { showOriginalSite } from "../../lib/host";
+import { demoUrl, showOriginalSite } from "../../lib/host";
 import { useNow } from "../../lib/hooks";
 import {
   anyReached,
@@ -91,6 +91,7 @@ export function AccountChip({
   onAnnouncements?: () => void;
 }) {
   const [theme, setTheme] = useTheme();
+  const demo = demoUrl();
   return (
     <Popover
       className="max-h-[calc(100dvh-4rem)] w-[340px] max-w-[calc(100vw-1rem)] overflow-y-auto"
@@ -180,6 +181,15 @@ export function AccountChip({
                 <Kbd>?</Kbd>
               </span>
             </Button>
+            {demo && (
+              <a href={demo} target="_blank" rel="noreferrer" onClick={close}
+                className="k-btn k-btn-ghost h-9 w-full justify-start rounded-inner px-2 font-normal">
+                <span className="k-btn-label">
+                  <Play className="size-4" aria-hidden />
+                  Demo<span className="sr-only">, opens in a new tab</span>
+                </span>
+              </a>
+            )}
             {announcements > 0 && onAnnouncements && (
               <Button
                 variant="ghost"

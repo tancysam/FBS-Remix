@@ -21,6 +21,7 @@ The first release.
 - A Map page with fourteen floors of SCIS1, SOE/SCIS2, LKCSB, SOA and Li Ka
   Shing Library.
 - An account chip with e-credits and each room type's daily allowance.
+- Open the practice demo in a new tab from the account panel.
 - SMU's notices from FBS behind a megaphone in the header, with a dot while any
   are unread and a short message when a new one appears.
 - A command palette (Ctrl+K or Cmd+K) and keyboard shortcuts (`?`).
