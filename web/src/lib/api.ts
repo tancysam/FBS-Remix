@@ -307,6 +307,9 @@ export const keys = {
   /** The day of a booking's room, for moving it. Starts with "schedule" so it refreshes with the rest. */
   bookingDay: (bookingId: string, date: string) => ["schedule", "booking", bookingId, date] as const,
   bookings: (search = "") => ["bookings", search] as const,
+  /** The dry run of a cancel: the bookings as FBS has them and each one's fee. Not under "bookings", so the refresh
+   * after the cancel does not run it again on bookings that are gone. */
+  cancelPreview: (ids: string[]) => ["cancel-preview", ids.join(",")] as const,
   tasks: (search = "") => ["tasks", search] as const,
   announcements: ["announcements"] as const,
 };
