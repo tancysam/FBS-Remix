@@ -7,6 +7,8 @@ Each release's notes are taken from its section here, so keep the heading as
 
 The first release.
 
+- Says plainly, in the store listing and the README, that FBS Remix is an
+  unofficial student project, not affiliated with or endorsed by SMU.
 - An availability board over the FBSM page: every half-hour slot for a day and
   a set of rooms, with a week view for one room.
 - Find me a room on wider screens, and Quick book with a compact board on

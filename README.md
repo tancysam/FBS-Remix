@@ -3,6 +3,10 @@
 A Chrome extension for booking SMU facilities through FBS Mobile
 (`fbsm.intranet.smu.edu.sg`), using your own signed-in browser session.
 
+FBS Remix is an unofficial, student-made project. It is not affiliated with or
+endorsed by Singapore Management University (SMU). FBS and its bookings belong
+to SMU, so check anything important on FBS itself.
+
 > [!IMPORTANT]
 > Hi! This extension was created to improve the experience of SMU students using
 > the Facility Booking System (FBS). While FBS already does its job of allowing

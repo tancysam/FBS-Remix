@@ -1,5 +1,8 @@
 # Privacy and safety
 
+FBS Remix is an unofficial, student-made extension. It is not affiliated with
+or endorsed by Singapore Management University.
+
 FBS Remix runs only on `https://fbsm.intranet.smu.edu.sg/FBSMobile_UI/*`, in
 your own signed-in browser session. It has no server of its own.
 
