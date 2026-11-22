@@ -233,34 +233,35 @@ test("edit verification excludes cancelled bookings and mismatched facility or d
   }
 });
 
-test("an edit FBS refuses for a booking reason is reported as refused, in FBS's words", async () => {
-  const reason = "The specified booking of GSR 2-1 on 5 Jan, Monday 14:00 - 15:30 is invalid due to following error: " +
-    "The specified booking time is being booked by another user.";
+// FBS's own edit page (MyBookingEdit) shows ResultObject, which is text, as an error whenever ResultCode is not "SMUE00".
+test("an edit FBS refuses is reported as refused, in FBS's words", async () => {
+  const reason = "Unable to create this booking due to following error: The specified booking of GSR 2-1 on 5 Jan, " +
+    "Monday 14:00 - 15:30 is invalid due to following error: The specified booking time is being booked by another user.";
   for (const response of [
-    { ResultCode: "", IsSuccess: false, ResultMessage: "", ResultObject: { CalendarProcessModels: { List: [{ ...editModel, ErrorMessage: reason }] } } },
-    { ResultCode: "SMUE00", IsSuccess: false, ResultMessage: "", ResultObject: { CalendarProcessModels: { List: [{ ...editModel, ErrorMessage: reason }] } } },
-    { ResultCode: "", IsSuccess: false, ResultMessage: "", ResultObject: { List: [{ ErrorMessage: reason }, { ErrorMessage: "" }] } },
+    { ResultCode: "SMUE01", IsSuccess: false, ResultMessage: "", ResultObject: reason },
+    { ResultCode: "", IsSuccess: false, ResultMessage: "", ResultObject: reason },
+    { ResultCode: "SMUE01", IsSuccess: true, ResultMessage: "", ResultObject: reason },
   ]) {
     const { client } = writeSite({ [EDIT + "ActionMyBookingsUpdateCS"]: () => ({ MyBookingUpdateResponseCS: response }) });
     const result = await editBooking(client, { bookingId: "SB1", purpose: "New", confirm: true });
-    assert.equal(result.status, "rejected");
+    assert.equal(result.status, "rejected", JSON.stringify(response));
     assert.equal(result.message, reason);
   }
 });
 
-test("a reason FBS gives as plain text is shown even when the edit is only unconfirmed", async () => {
+test("text FBS gives with SMUE00 is shown when the edit cannot be found afterwards", async () => {
   const { client } = writeSite({ [EDIT + "ActionMyBookingsUpdateCS"]: () => ({ MyBookingUpdateResponseCS: {
-    ResultCode: "SMUE00", IsSuccess: false, ResultMessage: "", ResultObject: "The room is closed for maintenance.",
+    ResultCode: "SMUE00", IsSuccess: false, ResultMessage: "", ResultObject: "Your booking is pending approval.",
   } }) });
   const result = await editBooking(client, { bookingId: "SB1", purpose: "New", confirm: true });
   assert.equal(result.status, "not_confirmed");
-  assert.equal(result.message, "The room is closed for maintenance.");
+  assert.equal(result.message, "Your booking is pending approval.");
 });
 
-test("an edit the bookings list shows as made is updated, whatever error text came with it", async () => {
+test("an edit the bookings list shows as made is updated, whatever FBS's reply said", async () => {
   const { client } = writeSite({
     [EDIT + "ActionMyBookingsUpdateCS"]: () => ({ MyBookingUpdateResponseCS: {
-      IsSuccess: false, ResultMessage: "", ResultObject: { List: [{ ErrorMessage: "Stale warning" }] },
+      ResultCode: "SMUE01", IsSuccess: false, ResultMessage: "", ResultObject: "Stale warning",
     } }),
     [SEARCH_BOOKINGS]: (_b, n) => ({ MyBookingsSearchResponseCS: ok({
       CalendarProcessModels: { List: [n === 1 ? editModel : { ...editModel, Purpose: "New" }] },
@@ -726,6 +727,52 @@ test("cancelling previews first and only cancels on confirm", async () => {
   assert.equal(done["cancelled"], true);
   assert.equal(site2.count(CANCEL), 1);
   await assert.rejects(cancelBookings(fakeSite().client, ["NOPE"], "", true), /not in your current bookings/);
+});
+
+test("a cancel counts only once My bookings no longer lists the booking", async () => {
+  const confirmed = { SpaceBookingID: "SB1", SpaceName: "GSR 2-1", Status: "Confirmed" };
+  const listing = (rows: unknown[]) => ({ MyBookingsSearchResponseCS: ok({ CalendarProcessModels: { List: rows } }) });
+
+  const gone = await cancelBookings(fakeSite().client, ["SB1"], "", true);
+  assert.equal(gone["status"], "cancelled");
+  assert.equal(gone["verified"], true);
+
+  const markedCancelled = fakeSite({ [SEARCH_BOOKINGS]: (_b, n) => listing([n === 1 ? confirmed : { ...confirmed, Status: "Cancelled" }]) });
+  assert.equal((await cancelBookings(markedCancelled.client, ["SB1"], "", true))["status"], "cancelled");
+
+  const stillThere = fakeSite({ [SEARCH_BOOKINGS]: () => listing([confirmed]) });
+  const unconfirmed = await cancelBookings(stillThere.client, ["SB1"], "", true);
+  assert.equal(unconfirmed["status"], "not_confirmed");
+  assert.equal((unconfirmed["still_active"] as unknown[]).length, 1);
+
+  const refusedSite = fakeSite({
+    [SEARCH_BOOKINGS]: () => listing([confirmed]),
+    // As FBS's own BookingsList page reads it: any text in ResultObject is why the cancel did not happen.
+    [CANCEL]: () => ({ MyBookingsCancelResponseCS: ok({ List: ["", "Too late to cancel"] }) }),
+  });
+  const refusedReply = await cancelBookings(refusedSite.client, ["SB1"], "", true);
+  assert.equal(refusedReply["status"], "rejected");
+  assert.equal(refusedReply["message"], "Too late to cancel");
+
+  const refusedByFlag = fakeSite({
+    [SEARCH_BOOKINGS]: () => listing([confirmed]),
+    [CANCEL]: () => ({ MyBookingsCancelResponseCS: { IsSuccess: false, ResultMessage: "Denied", ResultObject: { List: [] } } }),
+  });
+  assert.equal((await cancelBookings(refusedByFlag.client, ["SB1"], "", true))["status"], "rejected");
+});
+
+test("a cancel whose check afterwards fails is unchecked, not an error, and is not sent again", async () => {
+  const site = fakeSite({
+    [SEARCH_BOOKINGS]: (_b, n) => {
+      if (n > 1) throw new Error("Booking lookup unavailable");
+      return { MyBookingsSearchResponseCS: ok({ CalendarProcessModels: { List: [{ SpaceBookingID: "SB1", SpaceName: "GSR 2-1", Status: "Confirmed" }] } }) };
+    },
+  });
+  const reply = await cancelBookings(site.client, ["SB1"], "", true);
+  assert.equal(reply["status"], "not_confirmed");
+  assert.equal(reply["verified"], false);
+  assert.match(String(reply["note"]), /could not be checked/);
+  assert.equal(site.count(CANCEL), 1);
 });
 
 test("invalid booking times fail before any network call", async () => {

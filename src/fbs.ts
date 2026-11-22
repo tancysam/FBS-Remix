@@ -24,6 +24,7 @@ export interface Option {
 type Rec = Record<string, unknown>;
 
 const str = (v: unknown): string => (v === undefined || v === null ? "" : String(v));
+const unique = (texts: string[]): string[] => [...new Set(texts.filter(Boolean))];
 
 /** OutSystems wraps every list as `{ List: [...] }`. */
 export function listOf(v: unknown): Rec[] {
@@ -816,15 +817,36 @@ export async function cancelBookings(
     { write: true },
   );
   const response = (data["MyBookingsCancelResponseCS"] ?? {}) as Rec;
-  const messages = listOf(response["ResultObject"]).map((x) => str(x)).filter(Boolean);
-  const stillThere = (await listMyBookings(client)).filter(
+  // FBS's own page joins the non-empty texts in ResultObject and shows them instead of "Booking cancelled
+  // successfully": they are its reasons for not cancelling. It reads neither IsSuccess nor ResultMessage.
+  const messages = listOf(response["ResultObject"]).map((x) => str(x).trim()).filter(Boolean);
+  const message = unique([str(response["ResultMessage"]).trim(), ...messages]).join(" ");
+  const said = { fbs_messages: messages, ...(message ? { message } : {}) };
+
+  // The cancel counts only once My bookings no longer lists the booking as active. The write has been sent by now,
+  // so a failed check is reported as unchecked, never thrown as if nothing had happened.
+  let after: Rec[];
+  try {
+    after = await listMyBookings(client);
+  } catch (err) {
+    return {
+      status: "not_confirmed",
+      cancelled: false,
+      verified: false,
+      ...said,
+      note: `FBS was asked to cancel, but My bookings could not be checked afterwards (${err instanceof Error ? err.message : String(err)}). ` +
+        "Check My bookings before booking or cancelling again.",
+    };
+  }
+  const stillThere = after.filter(
     (b) => bookingIds.includes(str(b["booking_id"])) && !/cancel|withdraw/i.test(str(b["status"])),
   );
+  const refused = stillThere.length > 0 && (messages.length > 0 || (response["IsSuccess"] === false && message !== ""));
   return {
-    status: stillThere.length === 0 ? "cancelled" : "not_confirmed",
+    status: stillThere.length === 0 ? "cancelled" : refused ? "rejected" : "not_confirmed",
     cancelled: stillThere.length === 0,
-    fbs_messages: messages,
-    ...(str(response["ResultMessage"]) ? { message: str(response["ResultMessage"]) } : {}),
+    verified: true,
+    ...said,
     ...(stillThere.length > 0 ? { still_active: stillThere } : {}),
   };
 }
@@ -866,24 +888,6 @@ async function ownedBooking(client: FbsClient, id: string): Promise<Rec> {
   return found;
 }
 
-const unique = (texts: string[]): string[] => [...new Set(texts.filter(Boolean))];
-
-/** Every non-empty `ErrorMessage` in a reply, however deep FBS nests its booking records. */
-function errorMessages(value: unknown): string[] {
-  const found: string[] = [];
-  const walk = (v: unknown): void => {
-    if (Array.isArray(v)) v.forEach(walk);
-    else if (v !== null && typeof v === "object") {
-      for (const [key, inner] of Object.entries(v)) {
-        if (key === "ErrorMessage") found.push(str(inner).trim());
-        else walk(inner);
-      }
-    }
-  };
-  walk(value);
-  return unique(found);
-}
-
 async function updateBooking(client: FbsClient, screen: string, record: Rec): Promise<Rec> {
   const { clientToken } = await client.identity();
   const previousIds = new Set((await listMyBookings(client)).map((b) => b["booking_id"]));
@@ -897,19 +901,16 @@ async function updateBooking(client: FbsClient, screen: string, record: Rec): Pr
     { write: true },
   );
   const response = data["MyBookingUpdateResponseCS"] as Rec | undefined;
-  const result = response?.["ResultObject"];
-  const updatedText = /\bupdated\s+successfully\b/i.test(str(result));
-  // FBS gives its reason the way it does for a new booking, as each booking's ErrorMessage, which its own page
-  // lists ("The specified booking of … is invalid due to following error: …"), not always as ResultMessage.
-  const reasons = errorMessages(result);
-  const message = unique([
-    str(response?.["ResultMessage"]).trim(),
-    ...reasons,
-    typeof result === "string" && !updatedText ? result.trim() : "",
-  ]).join(" ");
+  // ResultObject is text. FBS's own edit page shows it as an error whenever ResultCode is not "SMUE00", and as a
+  // notice before returning to My Bookings when it is: a refusal's reason ("Unable to create this booking due to
+  // following error: …") is that text, and ResultMessage is often empty.
+  const text = str(response?.["ResultObject"]).trim();
+  const updatedText = /\bupdated\s+successfully\b/i.test(text);
+  const message = unique([str(response?.["ResultMessage"]).trim(), updatedText ? "" : text]).join(" ");
   const acknowledged = response?.["IsSuccess"] === true || response?.["ResultCode"] === "SMUE00" || updatedText;
-  // A reason for a booking is FBS refusing it, whatever the other flags say; otherwise only a plain failure counts.
-  const refused = reasons.length > 0 || (response?.["IsSuccess"] === false && !acknowledged && message !== "");
+  const refused =
+    (str(response?.["ResultCode"]) !== "SMUE00" && text !== "" && !updatedText) ||
+    (response?.["IsSuccess"] === false && !acknowledged && message !== "");
   let bookings: Rec[];
   try {
     bookings = await listMyBookings(client);
