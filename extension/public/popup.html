@@ -99,6 +99,12 @@
       input:focus-visible {
         outline: none;
       }
+      label:has(input:disabled) {
+        cursor: default;
+      }
+      input:disabled {
+        cursor: default;
+      }
       label strong {
         display: block;
         font-weight: 500;
@@ -145,7 +151,7 @@
       <small>SMU's FBS, with your SMU sign-in</small>
     </a>
     <label>
-      <input id="auto-open" type="checkbox" checked aria-describedby="auto-open-hint" />
+      <input id="auto-open" type="checkbox" checked disabled aria-describedby="auto-open-hint" />
       <span>
         <strong>Open automatically</strong>
         <small id="auto-open-hint">Show FBS Remix whenever you visit FBS</small>

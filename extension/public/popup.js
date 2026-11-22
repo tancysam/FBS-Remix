@@ -26,9 +26,16 @@ const autoOpen = document.getElementById("auto-open");
 const hint = document.getElementById("auto-open-hint");
 const HINT = hint.textContent;
 
-chrome.storage.local.get(AUTO_OPEN).then((saved) => {
-  autoOpen.checked = saved[AUTO_OPEN] !== false;
-});
+// Off until the saved value is in, so a quick click cannot be undone by the read arriving after it.
+chrome.storage.local.get(AUTO_OPEN).then(
+  (saved) => {
+    autoOpen.checked = saved[AUTO_OPEN] !== false;
+    autoOpen.disabled = false;
+  },
+  () => {
+    hint.textContent = "Could not load this setting. Close this menu and try again.";
+  },
+);
 
 autoOpen.addEventListener("change", async () => {
   try {

@@ -13,9 +13,10 @@ data anywhere else.
   FBS servers using your own signed-in session.
 - **Stored only on your device:** Your preferences (like favourite rooms,
   saved views, and theme) are saved locally in your browser so you don't have to
-  set them up again. The toolbar menu's "Open automatically" setting is kept in
-  the extension's own local storage on this computer; it is not synced to your
-  Google account. You can clear them anytime by clearing site data or removing
-  the extension.
+  set them up again. You can clear them anytime by clearing site data for the
+  FBS site or removing the extension. The toolbar menu's "Open automatically"
+  setting is kept separately, in the extension's own storage on this computer,
+  and is not synced to your Google account. Clearing site data does not reset
+  it; tick it again in the menu, or remove the extension.
 - **You're always in control:** Nothing is booked, edited, or cancelled without
   you reviewing and confirming it first.

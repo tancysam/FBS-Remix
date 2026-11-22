@@ -27,7 +27,10 @@ export function SignIn({ session }: { session: SessionInfo }) {
         <ol className="list-decimal space-y-1.5 pl-5 text-ink-2">
           <li>Show the original FBS site. It is this same page, underneath the board.</li>
           <li>Sign in there as usual, including the two-step prompt.</li>
-          <li>The board comes back when FBS reloads. If it does not, choose Open FBS Remix at the bottom of the page.</li>
+          <li>
+            The board comes back when FBS reloads, unless Open automatically is off in the toolbar menu. Either way,
+            choose Open FBS Remix at the bottom of the page to bring it back.
+          </li>
         </ol>
         <div className="flex flex-wrap gap-2">
           <Button variant="primary" icon={<Undo2 className="size-4" />} onClick={showOriginalSite}>

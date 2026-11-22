@@ -10,6 +10,8 @@ Each release's notes are taken from its section here, so keep the heading as
 - Open automatically, on by default: turn it off and FBS opens as SMU made it
   until you choose Open FBS Remix. The extension now asks Chrome for storage to
   remember this.
+- While SMU's original site is showing and the board has not been opened in
+  that tab, the board is not loaded and sends nothing to FBS.
 
 ## 0.1.0 - 2026-11-22
 

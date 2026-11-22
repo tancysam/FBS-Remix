@@ -178,15 +178,16 @@ shortcuts.
 The account panel, or the header when you are signed out, has a "Show the
 original FBS site" button. It hides the board and reveals the FBSM page
 underneath. A small "Open FBS Remix" button at the bottom right of the original
-page brings the board back. The board also comes back on every page load.
+page brings the board back. The board also comes back on every page load,
+unless Open automatically is off in the toolbar menu.
 
 The toolbar menu has the same choices:
 
 - **Open FBS Remix** opens the board in a new tab.
 - **Open automatically**, on by default. Turn it off and FBS opens as SMU made
   it; choose **Open FBS Remix** in the menu, or the button at the bottom right
-  of the page, when you want the board. Links copied from the board still open
-  it.
+  of the page, when you want the board. A link copied from the board still
+  opens it the first time.
 - **FBS mobile site** shows SMU's original mobile site, in the current tab if
   it is already on FBS.
 - **FBS desktop site** opens https://fbs.intranet.smu.edu.sg/home in a new
@@ -220,6 +221,8 @@ minutes so the session does not time out.
 
 ### The board does not appear
 
+- Click the FBS Remix icon in the toolbar and check that Open automatically is
+  ticked, or choose Open FBS Remix there.
 - Check the extension is enabled in `chrome://extensions`. If you installed it
   by hand, Developer mode must stay on.
 - Check the tab URL starts with
@@ -234,7 +237,8 @@ minutes so the session does not time out.
   two-step prompt.
 - Choose "I have signed in" to re-check without reloading.
 - If the board does not come back after FBS reloads, choose "Open FBS Remix"
-  at the bottom right of the original page.
+  at the bottom right of the original page. It stays away on reload when Open
+  automatically is off in the toolbar menu.
 - Check you are on the SMU network or VPN.
 
 ### "FBS screen changed"
