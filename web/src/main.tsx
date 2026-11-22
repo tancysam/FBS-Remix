@@ -6,14 +6,12 @@ import { startKeepAlive } from "../../src/keepalive.js";
 import { App } from "./App";
 import css from "./index.css?inline";
 import { ApiError, client, keys } from "./lib/api";
-import { LINK_ATTR, onBoardShown } from "./lib/host";
+import { LINK_ATTR, LINK_KEY, ROUTE, onBoardShown } from "./lib/host";
 import { sgtNow } from "./lib/time";
 import { trackInput } from "./lib/input";
 import { keepLinksInFrame, lastPlace } from "./lib/route";
 import { KitProvider } from "./ui/kit";
 
-const LINK_KEY = "fbs.link";
-const ROUTE = /^#\/(find|map|bookings|requests)\b/;
 
 const queryClient = new QueryClient({
   defaultOptions: {

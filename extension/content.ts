@@ -1,6 +1,6 @@
 import logoSvg from "./assets/icon/icon.svg?raw";
 import tabIcon from "./public/icons/icon-32.png?inline";
-import { BASE_PATH, BOARD_ON, FRAME_ID, LINK_ATTR } from "../web/src/lib/host";
+import { BASE_PATH, BOARD_ON, FRAME_ID, LINK_ATTR, LINK_KEY, ROUTE } from "../web/src/lib/host";
 
 /**
  * Chrome runs this file in the FBSM page and, because the manifest matches blank frames,
@@ -14,12 +14,16 @@ import { BASE_PATH, BOARD_ON, FRAME_ID, LINK_ATTR } from "../web/src/lib/host";
  */
 declare const chrome: { runtime: { getURL(path: string): string;
   onMessage: { addListener(fn: (message: unknown, sender: unknown, respond: (value: boolean) => void) => void): void };
-} };
+}; storage: { local: { get(key: string): Promise<Record<string, unknown>> } } };
 const HOST_ID = "fbs-remix-host";
+/** On <html> while the popup's setting is read: FBSM stays hidden, and the board is not added yet. */
+const WAITING = "fbs-remix-waiting";
+/** The popup's "Open automatically" setting, kept in `chrome.storage.local`. Missing means on. */
+const AUTO_OPEN = "autoOpen";
 
 const HOST_CSS = `
 html.${BOARD_ON} { overflow: hidden !important; overscroll-behavior: none !important; }
-html.${BOARD_ON} body { visibility: hidden !important; }
+html.${BOARD_ON} body, html.${WAITING} body { visibility: hidden !important; }
 #${HOST_ID} iframe {
   position: fixed; inset: 0; width: 100%; height: 100%; border: 0; margin: 0; padding: 0;
   z-index: 2147483647; background: Canvas; color-scheme: light dark; visibility: visible;
@@ -37,7 +41,7 @@ html:not(.${BOARD_ON}) #${HOST_ID} iframe { display: none; }
 @media (prefers-reduced-motion: reduce) { #${HOST_ID} button { transition: none; } }
 #${HOST_ID} button svg { width: 16px; height: 16px; }
 #${HOST_ID} button:focus-visible { outline: 3px solid #e3c07a; outline-offset: 2px; }
-html.${BOARD_ON} #${HOST_ID} button { display: none; }
+html.${BOARD_ON} #${HOST_ID} button, html.${WAITING} #${HOST_ID} button { display: none; }
 `;
 
 // A srcdoc frame resolves links against the page it sits in. The <base> keeps the board's
@@ -47,28 +51,38 @@ const FRAME_HTML =
   '<meta name="color-scheme" content="light dark"><title>FBS Remix</title></head>' +
   '<body><div id="root"></div></body></html>';
 
-/**
- * Covers the FBSM app with the board. The app is only hidden with CSS and keeps running:
- * it is an OutSystems Reactive app, and taking its DOM away breaks its router.
- */
-function coverPage(showBoard: boolean): void {
-  const page = document.documentElement;
-  if (document.getElementById(HOST_ID)) return;
-  if (showBoard) page.classList.add(BOARD_ON);
+// Board links open this page with their route after "#". Kept before FBSM's scripts, which may change the address.
+const startHash = location.hash;
 
+/**
+ * Shows the board over the FBSM app, adding its frame the first time. The app is only hidden with CSS
+ * and keeps running: it is an OutSystems Reactive app, and taking its DOM away breaks its router.
+ * Until this runs the board is not loaded at all, so it sends nothing to FBS.
+ */
+function showBoard(): void {
+  const page = document.documentElement;
+  const host = document.getElementById(HOST_ID);
+  if (host && !document.getElementById(FRAME_ID)) {
+    const frame = document.createElement("iframe");
+    frame.id = FRAME_ID;
+    frame.title = "FBS Remix";
+    frame.srcdoc = FRAME_HTML;
+    if (startHash) frame.setAttribute(LINK_ATTR, startHash);
+    frame.addEventListener("load", () => {
+      if (page.classList.contains(BOARD_ON)) frame.contentWindow?.focus();
+    });
+    host.prepend(frame);
+  }
+  page.classList.add(BOARD_ON);
+}
+
+/** Adds the board's styles and the "Open FBS Remix" button to the page. The board's frame comes with `showBoard`. */
+function preparePage(): void {
+  if (document.getElementById(HOST_ID)) return;
   const host = document.createElement("div");
   host.id = HOST_ID;
   const style = document.createElement("style");
   style.textContent = HOST_CSS;
-  const frame = document.createElement("iframe");
-  frame.id = FRAME_ID;
-  frame.title = "FBS Remix";
-  frame.srcdoc = FRAME_HTML;
-  // Board links open this page with their route after "#". This runs before FBSM's scripts, which may change the address.
-  if (location.hash) frame.setAttribute(LINK_ATTR, location.hash);
-  frame.addEventListener("load", () => {
-    if (page.classList.contains(BOARD_ON)) frame.contentWindow?.focus();
-  });
   const reopen = document.createElement("button");
   reopen.type = "button";
   reopen.textContent = "Open FBS Remix";
@@ -77,10 +91,10 @@ function coverPage(showBoard: boolean): void {
   logo.setAttribute("aria-hidden", "true");
   logo.querySelector("title")?.remove();
   reopen.prepend(logo);
-  reopen.addEventListener("click", () => page.classList.add(BOARD_ON));
-  host.append(style, frame, reopen);
+  reopen.addEventListener("click", showBoard);
+  host.append(style, reopen);
   // Beside <body>, not inside it, so nothing FBSM does to its own page can drop the board.
-  page.append(host);
+  document.documentElement.append(host);
 }
 
 const TAB_TITLE = "FBS Remix";
@@ -178,13 +192,44 @@ function startBoard(): void {
 
 if (window.top === window) {
   if (window.location.pathname.startsWith(BASE_PATH)) {
+    const page = document.documentElement;
     const url = new URL(location.href);
     const original = url.searchParams.get("fbs-original") === "1";
-    if (original) {
+    // Asked for by name: the popup's "Open FBS Remix", or a board link this tab has not followed yet
+    // (the board notes each one it follows, so reloading the tab goes back to the setting).
+    let linked = false;
+    try {
+      linked = ROUTE.test(startHash) && sessionStorage.getItem(LINK_KEY) !== startHash;
+    } catch {
+      // storage is blocked; the setting decides
+    }
+    const asked = url.searchParams.get("fbs-remix") === "1" || linked;
+    if (original || url.searchParams.has("fbs-remix")) {
       url.searchParams.delete("fbs-original");
+      url.searchParams.delete("fbs-remix");
       history.replaceState(history.state, "", url);
     }
-    coverPage(!original);
+    preparePage();
+    if (original) {
+      // SMU's own site, with the button to bring the board up.
+    } else if (asked) {
+      showBoard();
+    } else {
+      // FBSM stays hidden while the setting is read, so neither it nor the board flashes.
+      page.classList.add(WAITING);
+      chrome.storage.local
+        .get(AUTO_OPEN)
+        .then(
+          (saved) => {
+            if (saved[AUTO_OPEN] !== false) showBoard();
+          },
+          (error: unknown) => {
+            console.error("FBS Remix could not read its settings", error);
+            showBoard();
+          },
+        )
+        .finally(() => page.classList.remove(WAITING));
+    }
     chrome.runtime.onMessage.addListener((message, _sender, respond) => {
       if (message === "show-original") {
         document.documentElement.classList.remove(BOARD_ON);

@@ -8,6 +8,10 @@ export const FRAME_ID = "fbs-remix-board";
 export const BASE_PATH = "/FBSMobile_UI/";
 /** An attribute of the board frame: the page's address fragment as it was when the page started loading. */
 export const LINK_ATTR = "data-link";
+/** An address fragment that is a board link, such as `#/find?date=...`. */
+export const ROUTE = /^#\/(find|map|bookings|requests)\b/;
+/** In sessionStorage: the last board link this tab followed, so each link is followed only once. */
+export const LINK_KEY = "fbs.link";
 
 /**
  * The FBSM page's address for a board route such as `#/find?date=...`. The frame's own address is
