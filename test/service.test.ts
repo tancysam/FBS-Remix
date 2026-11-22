@@ -246,8 +246,16 @@ test("a confirmed write that gets no answer is sent once and says to check befor
   });
   const service = createService(site.client);
   await assert.rejects(service.cancel(["SB1"], "", true), (err: unknown) =>
-    err instanceof FbsApiError && /may or may not have gone through/.test(err.message) && !/try again\.? The/.test(err.message));
+    err instanceof FbsApiError && err.writeSent && /may or may not have gone through/.test(err.message) && !/try again\.? The/.test(err.message));
   assert.equal(site.count(CANCEL), 1);
+});
+
+test("a write FBS refused before applying it is not marked as possibly sent", async () => {
+  const site = fakeSite({
+    [CANCEL]: () => ({ __raw: { versionInfo: { hasApiVersionChanged: true, hasModuleVersionChanged: true } } }),
+  });
+  await assert.rejects(createService(site.client).cancel(["SB1"], "", true), (err: unknown) =>
+    err instanceof FbsApiError && !err.writeSent);
 });
 
 test("a read that gets no answer keeps its own error", async () => {

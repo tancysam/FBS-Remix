@@ -148,6 +148,8 @@ export class ApiError extends Error {
     message: string,
     readonly code: "session" | "fbs" | "invalid" | "forbidden" | "not_found" | "internal" | "network",
     readonly status: number,
+    /** A booking change was sent and no clear answer came back: FBS may have applied it, so it must not be offered again. */
+    readonly writeSent = false,
   ) {
     super(message);
   }
@@ -237,8 +239,8 @@ const service = createService(client, listStore);
 function toApiError(err: unknown): ApiError {
   if (err instanceof DOMException && err.name === "AbortError") throw err;
   if (err instanceof ApiError) return err;
-  if (err instanceof SessionError) return new ApiError(err.message, "session", 401);
-  if (err instanceof FbsApiError) return new ApiError(err.message, "fbs", 502);
+  if (err instanceof SessionError) return new ApiError(err.message, "session", 401, err.writeSent);
+  if (err instanceof FbsApiError) return new ApiError(err.message, "fbs", 502, err.writeSent);
   if (err instanceof NetworkError) return new ApiError(err.message, "network", 0);
   if (err instanceof Error && err.constructor === Error) return new ApiError(err.message, "invalid", 400);
   console.error(err);

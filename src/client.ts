@@ -11,6 +11,9 @@ import { ApiVersions, type VersionStore } from "./versions.js";
 export type Json = Record<string, unknown>;
 
 export class FbsApiError extends Error {
+  /** True when a booking change had already been sent and no clear answer came back, so FBS may have applied it. */
+  writeSent = false;
+
   constructor(message: string) {
     super(message);
     this.name = "FbsApiError";
@@ -92,7 +95,9 @@ function afterWrite(err: unknown): Error {
     return failed;
   }
   const what = err instanceof FbsApiError ? err.message : "FBS did not answer.";
-  return new FbsApiError(`${what} ${WRITE_UNCERTAIN}`);
+  const unsure = new FbsApiError(`${what} ${WRITE_UNCERTAIN}`);
+  unsure.writeSent = true;
+  return unsure;
 }
 
 /** Reads `crf=` out of the nr2Users cookie, which the site URL-encodes. */
