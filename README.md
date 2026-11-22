@@ -41,6 +41,8 @@ You also get:
 It has no tracking, asks for no extra permissions, and only runs on the SMU
 FBS site.
 
+**[Get FBS Remix on the Chrome Web Store][store]**
+
 > [!NOTE]
 > This extension simply replaces the front end of the mobile version of SMU's
 > Facility Booking System (FBS). It does not collect, transmit or store any of
@@ -70,8 +72,7 @@ Works in Chrome 120 or newer.
 The board appears over the FBS page. Chrome keeps the extension up to date by
 itself.
 
-<!-- Replace the address below with the listing's once it is published. -->
-[store]: https://chromewebstore.google.com/detail/fbs-remix/EXTENSION_ID
+[store]: https://chromewebstore.google.com/detail/fbs-remix/hlpbclenofbjchepandffncmpioehobo
 
 ### From a release, by hand
 
