@@ -90,7 +90,7 @@ function RoomPanel({ floor, space, room, state, error, today, reveal, onRetry, o
     panel.current?.scrollIntoView({ block: "start", behavior: still ? "auto" : "smooth" });
   }, [reveal]);
   return (
-    <section ref={panel} aria-label="Room details" className="rise flex scroll-mt-3 flex-col gap-4 rounded-panel border border-line bg-surface p-4">
+    <section ref={panel} aria-label="Room details" data-tour="room-details" className="rise flex scroll-mt-3 flex-col gap-4 rounded-panel border border-line bg-surface p-4">
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
           <h2 className="text-base font-semibold">{room?.name ?? spaceName(floor, space)}</h2>

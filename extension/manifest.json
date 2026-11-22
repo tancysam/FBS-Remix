@@ -29,7 +29,8 @@
   "web_accessible_resources": [
     {
       "resources": [
-        "board/*"
+        "board/*",
+        "demo.html"
       ],
       "matches": [
         "https://fbsm.intranet.smu.edu.sg/*"

@@ -50,7 +50,7 @@ export function DateNav({ date, today, onChange }: { date: string; today: string
     // so the days stay put when the range gets longer.
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
       <p className="sr-only" aria-live="polite">{weekLabel}</p>
-      <div className="flex min-w-0 basis-full items-center gap-1 xl:basis-auto">
+      <div data-tour="date" className="flex min-w-0 basis-full items-center gap-1 xl:basis-auto">
         <IconButton label="Previous week" disabled={page === 0} onClick={() => onChange(addDays(date, -DAYS_SHOWN))}>
           <ChevronLeft className="size-4" />
         </IconButton>
@@ -223,7 +223,7 @@ export function FilterBar({
   );
 
   return (
-    <div className="flex flex-col gap-2">
+    <div data-tour="filters" className="flex flex-col gap-2">
       {mobile ? (
         <div className="scroll-none -mx-3 flex items-center gap-1.5 overflow-x-auto px-3 py-0.5">
           <Chip on={extra > 0} aria-pressed={undefined} aria-haspopup="dialog" aria-label={extra > 0 ? `More filters, ${extra} in use` : "More filters"} onClick={() => setMore(true)}>

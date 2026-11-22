@@ -5,13 +5,16 @@
  * board imports this folder.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { StrictMode } from "react";
+import { StrictMode, useCallback, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "../App";
 import css from "../index.css?inline";
 import { trackInput } from "../lib/input";
-import { keepLinksInFrame } from "../lib/route";
+import { keepLinksInFrame, navigate } from "../lib/route";
 import { KitProvider } from "../ui/kit";
+import { demoFilters } from "./fixtures";
+import { Tour } from "./tour/Tour";
+import tourCss from "./tour/tour.css?inline";
 import { FBS_URL } from "./host";
 
 /** The board's saved theme, as in `src/main.tsx`; the demo page keeps its own copy in the extension's storage. */
@@ -27,12 +30,25 @@ function applyTheme(): void {
   document.documentElement.dataset["theme"] = dark ? "dark" : "light";
 }
 
-function Banner() {
+function DemoBoard() {
+  const [touring, setTouring] = useState(true);
+  const finish = useCallback(() => setTouring(false), []);
+  return (
+    <div className="flex h-full flex-col bg-bg">
+      <Banner touring={touring} />
+      <div className="min-h-0 flex-1"><App /></div>
+      {touring && <Tour onFinish={finish} />}
+    </div>
+  );
+}
+
+function Banner({ touring }: { touring: boolean }) {
   return (
     <div role="note" className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 border-b border-line bg-brand-soft px-4 py-2 text-center text-sm text-ink">
       <span>
         <strong className="font-semibold">Demo with sample rooms.</strong> Nothing here is sent to SMU. Bookings are pretend and are gone when you reload.
       </span>
+      {!touring && <button type="button" className="font-medium text-brand underline" onClick={() => location.reload()}>Replay the tour</button>}
       <a
         href={FBS_URL}
         target="_blank"
@@ -46,11 +62,13 @@ function Banner() {
 }
 
 const style = document.createElement("style");
-style.textContent = `@layer properties, theme, base, kit, components, utilities;${css}`;
+style.textContent = `@layer properties, theme, base, kit, components, utilities;${css}${tourCss}`;
 document.head.append(style);
 applyTheme();
 trackInput();
 keepLinksInFrame();
+// Start each run on the sample group study rooms, including after replay.
+navigate({ page: "find", params: { type: demoFilters().facilityTypes[0]!.id } }, true);
 
 const root = document.getElementById("root")!;
 const client = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, refetchOnWindowFocus: false, retry: false } } });
@@ -58,12 +76,7 @@ createRoot(root).render(
   <StrictMode>
     <QueryClientProvider client={client}>
       <KitProvider>
-        <div className="flex h-full flex-col bg-bg">
-          <Banner />
-          <div className="min-h-0 flex-1">
-            <App />
-          </div>
-        </div>
+        <DemoBoard />
       </KitProvider>
     </QueryClientProvider>
   </StrictMode>,

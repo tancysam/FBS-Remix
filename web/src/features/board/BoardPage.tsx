@@ -602,7 +602,7 @@ export function BoardPage({ editor, setEditor, sheet, setSheet }: {
             <div className="min-w-0 flex-1">
               <DateNav date={date} today={clock.today} onChange={setDate} />
             </div>
-            {!mobile && <Button icon={<Search className="size-4" />} aria-haspopup="dialog" onClick={() => setFinderOpen(true)}>Find me a room</Button>}
+            {!mobile && <Button data-tour="finder" icon={<Search className="size-4" />} aria-haspopup="dialog" onClick={() => setFinderOpen(true)}>Find me a room</Button>}
           </div>
           <FilterBar
             params={params}
@@ -675,7 +675,7 @@ export function BoardPage({ editor, setEditor, sheet, setSheet }: {
         </>
         )}
         {mobile && selection && !sheet && (bounds || booked) && (
-          <div className="rise flex shrink-0 items-center gap-2 border-t border-line-strong bg-surface py-2 pr-3 pl-4 shadow-pop" role="region" aria-label="Selected time">
+          <div data-tour="selected" className="rise flex shrink-0 items-center gap-2 border-t border-line-strong bg-surface py-2 pr-3 pl-4 shadow-pop" role="region" aria-label="Selected time">
             <div className="min-w-0 flex-1">
               <p className="truncate font-semibold">{selection.roomName}</p>
               <p className="text-xs text-ink-2">

@@ -1,0 +1,153 @@
+/* The first-use tour: its dim fades in once. The spotlight then moves between targets without animating. */
+.tour-fade {
+  animation: fade 160ms var(--ease-out) both;
+}
+
+
+[data-input="keys"] :is(.tour-fade, .tour-hint-in) {
+  animation: none !important;
+  transition: none !important;
+}
+
+/*
+ * The tour's drag hint (features/tour/DragHint.tsx): a ghost pointer presses on a free cell, drags across three
+ * while a band grows under it, lets go, fades, and starts again every 2.4 s. A phone gets a tap with a ripple.
+ * Transform and opacity only, on --ease-out. The ghost and the band share their drag stops (22% to 68%), so the
+ * band's edge stays under the pointer. --dx, the length of the drag in pixels, is set from the real cells.
+ */
+.tour-hint-in {
+  animation: fade 200ms var(--ease-out) both;
+}
+.tour-ghost {
+  animation: tour-ghost 2.4s var(--ease-out) infinite;
+}
+.tour-band {
+  animation: tour-band 2.4s var(--ease-out) infinite;
+}
+.tour-tap {
+  animation: tour-tap 2.4s var(--ease-out) infinite;
+}
+.tour-flash {
+  animation: tour-flash 2.4s var(--ease-out) infinite;
+}
+.tour-ripple {
+  animation: tour-ripple 2.4s var(--ease-out) infinite;
+}
+/* Only for reduced motion, where the pointer stays and an arrow shows the way instead. */
+.tour-arrow {
+  display: none;
+}
+@keyframes tour-ghost {
+  0% {
+    opacity: 0;
+    transform: translate(0, 6px) scale(1);
+  }
+  12% {
+    opacity: 1;
+    transform: translate(0, 0) scale(1);
+  }
+  22% {
+    opacity: 1;
+    transform: translate(0, 0) scale(0.86);
+  }
+  68% {
+    opacity: 1;
+    transform: translate(var(--dx), 0) scale(0.86);
+  }
+  76%,
+  88% {
+    opacity: 1;
+    transform: translate(var(--dx), 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--dx), 0) scale(1);
+  }
+}
+@keyframes tour-band {
+  0%,
+  20% {
+    opacity: 0;
+    transform: scaleX(0.3333);
+  }
+  22% {
+    opacity: 1;
+    transform: scaleX(0.3333);
+  }
+  68%,
+  88% {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scaleX(1);
+  }
+}
+@keyframes tour-tap {
+  0% {
+    opacity: 0;
+    transform: translateY(8px) scale(1);
+  }
+  16% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  28% {
+    opacity: 1;
+    transform: scale(0.84);
+  }
+  40%,
+  80% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1);
+  }
+}
+@keyframes tour-flash {
+  0%,
+  26% {
+    opacity: 0;
+  }
+  32%,
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes tour-ripple {
+  0%,
+  26% {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+  28% {
+    opacity: 0.6;
+    transform: scale(0.3);
+  }
+  70%,
+  100% {
+    opacity: 0;
+    transform: scale(1.6);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tour-hint-in,
+  .tour-ghost,
+  .tour-tap {
+    animation: none;
+  }
+  .tour-band,
+  .tour-flash,
+  .tour-ripple {
+    display: none;
+  }
+  .tour-arrow {
+    display: block;
+  }
+}

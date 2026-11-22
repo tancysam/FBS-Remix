@@ -35,15 +35,13 @@ function sampleData(): Plugin {
 /**
  * Builds the demo page that ships with the extension: `public/demo.html` loads `dist/demo/demo.js`. It is the whole
  * board, map included, from `web/src/demo/main.tsx`, on sample data swapped in at build time. It is an extension page
- * of its own (chrome-extension://…/demo.html), opened from the popup; it needs no permission and is not web
- * accessible. It repeats the board's code rather than sharing dist/board/, since the swap is per build.
+ * of its own (chrome-extension://…/demo.html), opened from the popup or the welcome dialog. It repeats the board's code rather than sharing dist/board/, since the swap is per build.
  */
 export default defineConfig({
   root: web,
   publicDir: false,
   plugins: [react(), tailwindcss(), sampleData()],
-  // __FBS_DEMO_BOOKS__ lets the sample service keep pretend bookings in memory.
-  define: { "process.env.NODE_ENV": JSON.stringify("production"), __FBS_DEMO_BOOKS__: "true" },
+  define: { "process.env.NODE_ENV": JSON.stringify("production") },
   build: {
     outDir: path.join(here, "dist", "demo"),
     emptyOutDir: true,

@@ -35,3 +35,20 @@ export function onBoardShown(fn: () => void): () => void {
   observer.observe(page(), { attributes: true, attributeFilter: ["class"] });
   return () => observer.disconnect();
 }
+
+declare const chrome: { runtime?: { getURL(path: string): string } };
+
+/**
+ * Where the extension's demo page opens (`demo.html`, listed in the manifest's `web_accessible_resources` so a link
+ * from the FBSM page may reach it). Null if the extension's address cannot be worked out.
+ */
+export function demoUrl(): string | null {
+  try {
+    return chrome.runtime?.getURL("demo.html") ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** True on the extension's demo page, which swaps in its own `host.ts`. */
+export const IS_DEMO = false;

@@ -97,6 +97,7 @@ export function AccountChip({
       trigger={
         <button
           type="button"
+          data-tour="account"
           className="flex h-11 shrink-0 items-center gap-2.5 rounded-control px-2.5 text-left transition-colors hover:bg-surface-2 active:bg-line"
         >
           <span className="flex min-w-0 flex-col leading-tight">

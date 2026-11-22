@@ -293,6 +293,7 @@ const Row = memo(function Row({
     <div role="row" data-room={row.id} className={clsx("flex border-b border-line", compact ? "min-h-12" : "min-h-10", focused && "bg-brand-soft")}>
       <div
         role="rowheader"
+        data-tour={rowIndex === 0 ? "room" : undefined}
         className={clsx("sticky left-0 z-10 flex shrink-0 items-center gap-0.5 border-r border-line pr-2 pl-1", focused ? "bg-brand-soft" : "bg-surface")}
         style={{ width: "var(--nw)" }}
       >
@@ -301,6 +302,7 @@ const Row = memo(function Row({
           data-nav
           data-row={rowIndex}
           data-col={-2}
+          data-tour={rowIndex === 0 ? "star" : undefined}
           tabIndex={-1}
           aria-pressed={favourite}
           aria-label={favourite ? `Remove ${row.name} from favourites` : `Add ${row.name} to favourites`}
