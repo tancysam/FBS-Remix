@@ -233,6 +233,42 @@ test("edit verification excludes cancelled bookings and mismatched facility or d
   }
 });
 
+test("an edit FBS refuses for a booking reason is reported as refused, in FBS's words", async () => {
+  const reason = "The specified booking of GSR 2-1 on 5 Jan, Monday 14:00 - 15:30 is invalid due to following error: " +
+    "The specified booking time is being booked by another user.";
+  for (const response of [
+    { ResultCode: "", IsSuccess: false, ResultMessage: "", ResultObject: { CalendarProcessModels: { List: [{ ...editModel, ErrorMessage: reason }] } } },
+    { ResultCode: "SMUE00", IsSuccess: false, ResultMessage: "", ResultObject: { CalendarProcessModels: { List: [{ ...editModel, ErrorMessage: reason }] } } },
+    { ResultCode: "", IsSuccess: false, ResultMessage: "", ResultObject: { List: [{ ErrorMessage: reason }, { ErrorMessage: "" }] } },
+  ]) {
+    const { client } = writeSite({ [EDIT + "ActionMyBookingsUpdateCS"]: () => ({ MyBookingUpdateResponseCS: response }) });
+    const result = await editBooking(client, { bookingId: "SB1", purpose: "New", confirm: true });
+    assert.equal(result.status, "rejected");
+    assert.equal(result.message, reason);
+  }
+});
+
+test("a reason FBS gives as plain text is shown even when the edit is only unconfirmed", async () => {
+  const { client } = writeSite({ [EDIT + "ActionMyBookingsUpdateCS"]: () => ({ MyBookingUpdateResponseCS: {
+    ResultCode: "SMUE00", IsSuccess: false, ResultMessage: "", ResultObject: "The room is closed for maintenance.",
+  } }) });
+  const result = await editBooking(client, { bookingId: "SB1", purpose: "New", confirm: true });
+  assert.equal(result.status, "not_confirmed");
+  assert.equal(result.message, "The room is closed for maintenance.");
+});
+
+test("an edit the bookings list shows as made is updated, whatever error text came with it", async () => {
+  const { client } = writeSite({
+    [EDIT + "ActionMyBookingsUpdateCS"]: () => ({ MyBookingUpdateResponseCS: {
+      IsSuccess: false, ResultMessage: "", ResultObject: { List: [{ ErrorMessage: "Stale warning" }] },
+    } }),
+    [SEARCH_BOOKINGS]: (_b, n) => ({ MyBookingsSearchResponseCS: ok({
+      CalendarProcessModels: { List: [n === 1 ? editModel : { ...editModel, Purpose: "New" }] },
+    }) }),
+  });
+  assert.equal((await editBooking(client, { bookingId: "SB1", purpose: "New", confirm: true })).status, "updated");
+});
+
 test("a blank false success response without a matching edit remains unconfirmed", async () => {
   const { client } = writeSite({
     [EDIT + "ActionMyBookingsUpdateCS"]: () => ({ MyBookingUpdateResponseCS: {

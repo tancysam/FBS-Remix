@@ -866,6 +866,24 @@ async function ownedBooking(client: FbsClient, id: string): Promise<Rec> {
   return found;
 }
 
+const unique = (texts: string[]): string[] => [...new Set(texts.filter(Boolean))];
+
+/** Every non-empty `ErrorMessage` in a reply, however deep FBS nests its booking records. */
+function errorMessages(value: unknown): string[] {
+  const found: string[] = [];
+  const walk = (v: unknown): void => {
+    if (Array.isArray(v)) v.forEach(walk);
+    else if (v !== null && typeof v === "object") {
+      for (const [key, inner] of Object.entries(v)) {
+        if (key === "ErrorMessage") found.push(str(inner).trim());
+        else walk(inner);
+      }
+    }
+  };
+  walk(value);
+  return unique(found);
+}
+
 async function updateBooking(client: FbsClient, screen: string, record: Rec): Promise<Rec> {
   const { clientToken } = await client.identity();
   const previousIds = new Set((await listMyBookings(client)).map((b) => b["booking_id"]));
@@ -879,16 +897,24 @@ async function updateBooking(client: FbsClient, screen: string, record: Rec): Pr
     { write: true },
   );
   const response = data["MyBookingUpdateResponseCS"] as Rec | undefined;
-  const message = str(response?.["ResultMessage"]);
-  const acknowledged =
-    response?.["IsSuccess"] === true ||
-    response?.["ResultCode"] === "SMUE00" ||
-    /\bupdated\s+successfully\b/i.test(str(response?.["ResultObject"]));
+  const result = response?.["ResultObject"];
+  const updatedText = /\bupdated\s+successfully\b/i.test(str(result));
+  // FBS gives its reason the way it does for a new booking, as each booking's ErrorMessage, which its own page
+  // lists ("The specified booking of … is invalid due to following error: …"), not always as ResultMessage.
+  const reasons = errorMessages(result);
+  const message = unique([
+    str(response?.["ResultMessage"]).trim(),
+    ...reasons,
+    typeof result === "string" && !updatedText ? result.trim() : "",
+  ]).join(" ");
+  const acknowledged = response?.["IsSuccess"] === true || response?.["ResultCode"] === "SMUE00" || updatedText;
+  // A reason for a booking is FBS refusing it, whatever the other flags say; otherwise only a plain failure counts.
+  const refused = reasons.length > 0 || (response?.["IsSuccess"] === false && !acknowledged && message !== "");
   let bookings: Rec[];
   try {
     bookings = await listMyBookings(client);
   } catch (err) {
-    if (response?.["IsSuccess"] === false && !acknowledged && message) {
+    if (refused) {
       return { status: "rejected", message, fbs_response: response };
     }
     return {
@@ -913,7 +939,7 @@ async function updateBooking(client: FbsClient, screen: string, record: Rec): Pr
     matches.find((b) => b["booking_id"] === record["SpaceBookingID"]) ??
     (matches.length === 1 ? matches[0] : undefined);
   const verified = edited !== undefined;
-  if (!verified && !acknowledged && response?.["IsSuccess"] === false && message) {
+  if (!verified && refused) {
     return { status: "rejected", message, fbs_response: response, bookings };
   }
   return {
