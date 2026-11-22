@@ -8,7 +8,7 @@ import {
   writeSite,
 } from "./fake-site.js";
 
-const BOOK = { purpose: "Test booking", useType: "U1", coBookers: ["aisha"] };
+const BOOK = { purpose: "Test booking", useType: "U1", coBookers: ["bob"] };
 const slot = { spaceId: "SP1", date: DATE, start: "14:00", end: "15:00" };
 
 type SessionStatus = {
@@ -246,8 +246,16 @@ test("a confirmed write that gets no answer is sent once and says to check befor
   });
   const service = createService(site.client);
   await assert.rejects(service.cancel(["SB1"], "", true), (err: unknown) =>
-    err instanceof FbsApiError && /may or may not have gone through/.test(err.message) && !/try again\.? The/.test(err.message));
+    err instanceof FbsApiError && err.writeSent && /may or may not have gone through/.test(err.message) && !/try again\.? The/.test(err.message));
   assert.equal(site.count(CANCEL), 1);
+});
+
+test("a write FBS refused before applying it is not marked as possibly sent", async () => {
+  const site = fakeSite({
+    [CANCEL]: () => ({ __raw: { versionInfo: { hasApiVersionChanged: true, hasModuleVersionChanged: true } } }),
+  });
+  await assert.rejects(createService(site.client).cancel(["SB1"], "", true), (err: unknown) =>
+    err instanceof FbsApiError && !err.writeSent);
 });
 
 test("a read that gets no answer keeps its own error", async () => {
@@ -280,7 +288,7 @@ test("a write is refused when the account changed since the board signed in", as
 test("a blank co-booker is refused before anything is sent", async () => {
   const site = fakeSite();
   const service = createService(site.client);
-  await assert.rejects(service.book({ ...slot, ...BOOK, coBookers: ["aisha", " "] }, true), /co-booker is blank/);
+  await assert.rejects(service.book({ ...slot, ...BOOK, coBookers: ["bob", " "] }, true), /co-booker is blank/);
   assert.equal(site.calls.length, 0);
 });
 

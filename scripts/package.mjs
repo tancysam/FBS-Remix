@@ -16,11 +16,13 @@ const fail = (message) => {
 /** Every file the extension needs, and nothing else. A new file in the build has to be added here on purpose. */
 const SHIPPED = [
   "board/FloorScene.js",
+  "board/THIRD-PARTY-LICENSES.txt",
   "board/main.js",
   "board/shared.js",
   "content.js",
   "demo.html",
   "demo/FloorScene.js",
+  "demo/THIRD-PARTY-LICENSES.txt",
   "demo/demo.js",
   "icons/icon-128.png",
   "icons/icon-16.png",

@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
+import { thirdPartyLicences } from "./licences.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const web = path.join(here, "..", "web");
@@ -40,7 +41,7 @@ function sampleData(): Plugin {
 export default defineConfig({
   root: web,
   publicDir: false,
-  plugins: [react(), tailwindcss(), sampleData()],
+  plugins: [react(), tailwindcss(), sampleData(), thirdPartyLicences(["tailwindcss"])],
   define: { "process.env.NODE_ENV": JSON.stringify("production") },
   build: {
     outDir: path.join(here, "dist", "demo"),

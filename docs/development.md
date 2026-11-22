@@ -52,7 +52,11 @@ and the copied files. It writes:
   `package.json`;
 - `popup.html`, `popup.js` and `icons/icon-{16,32,48,128}.png` - copied from
   `extension/public/`;
-- `licenses/AlloVariable-OFL.txt` - the licence of the bundled font.
+- `licenses/AlloVariable-OFL.txt` - the licence of the bundled font;
+- `board/THIRD-PARTY-LICENSES.txt`, `demo/THIRD-PARTY-LICENSES.txt` - the
+  licence of every npm package with code in that bundle, read from the bundle
+  itself by `extension/licences.ts`, plus Tailwind, which writes the CSS. The
+  build fails if a bundled package has no licence file.
 
 `scripts/package.mjs` refuses to zip a build with any other file in it, so a
 new file has to be added to its list on purpose. Keep anything that does not

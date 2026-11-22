@@ -112,7 +112,8 @@ export function fakeSite(
       }),
     }),
     "MyBookingFlow/BookingsList/ActionMyBookingsGetCancelorEditFeeCS": () => ({ MyBookingsGetCancelorEditFeeResponseCS: ok({ List: [] }) }),
-    [CANCEL]: () => ({ MyBookingsCancelResponseCS: ok({ List: ["Cancelled"] }) }),
+    // FBS's own page treats any text here as a reason the cancel failed, so a clean cancel has none.
+    [CANCEL]: () => ({ MyBookingsCancelResponseCS: ok({ List: [] }) }),
     ...overrides,
   };
 
@@ -153,7 +154,10 @@ export function writeSite(overrides: Record<string, (body: any, n: number) => un
       CalendarProcessModels: { List: [editModel] }, UseTypeList: { List: [opt("U1", "Project Discussion")] },
     }) }),
     [EDIT + "ActionMyBookingsGetCancelorEditFeeCS"]: () => ({ MyBookingsGetCancelorEditFeeResponseCS: ok({ List: [opt("SB1", "1.50")] }) }),
-    [EDIT + "ActionMyBookingsUpdateCS"]: () => ({ MyBookingUpdateResponseCS: ok("Updated") }),
+    // A success as FBS sends it: its own edit page treats any ResultCode other than SMUE00 as an error.
+    [EDIT + "ActionMyBookingsUpdateCS"]: () => ({ MyBookingUpdateResponseCS: {
+      ResultCode: "SMUE00", ResultObject: "Booking Updated Successfully", IsSuccess: true, ResultMessage: "",
+    } }),
     [TASK + "ActionMyTaskSearchPostCS"]: () => ({ MyTaskSearchResponseCS: ok({ List: [pendingTask] }) }),
     [TASK + "ActionMyTaskConfirmCS"]: () => ({ MyTaskConfirmResponseCS: { ReferenceNo: "REF1", Message: "Accepted", BriefDetails: "" } }),
     [TASK + "ActionMyTaskCancelCS"]: () => ({ MyTaskCancelResponseCS: { ReferenceNo: "REF1", Message: "Rejected", BriefDetails: "" } }),

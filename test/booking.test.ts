@@ -4,7 +4,7 @@ import { FbsApiError, FbsClient, SessionError } from "../src/client.js";
 import { cancelBookings, createBooking, editBooking, getBookingRoom, getFilters, getSchedule, listTasks, respondToTask, resolveOption, searchFacilities } from "../src/fbs.js";
 import { createService } from "../src/service.js";
 import {
-  CREATE, CREDITS, DATE, EDIT, GET_USERNAME, GRID, LOGIN_SSO, TASK,
+  CANCEL, CREATE, CREDITS, DATE, EDIT, GET_USERNAME, GRID, LOGIN_SSO, SCHEDULE, TASK,
   editModel, fakeSite, ok, opt, pendingTask, writeSite,
 } from "./fake-site.js";
 
@@ -233,6 +233,43 @@ test("edit verification excludes cancelled bookings and mismatched facility or d
   }
 });
 
+// FBS's own edit page (MyBookingEdit) shows ResultObject, which is text, as an error whenever ResultCode is not "SMUE00".
+test("an edit FBS refuses is reported as refused, in FBS's words", async () => {
+  const reason = "Unable to create this booking due to following error: The specified booking of GSR 2-1 on 5 Jan, " +
+    "Monday 14:00 - 15:30 is invalid due to following error: The specified booking time is being booked by another user.";
+  for (const response of [
+    { ResultCode: "SMUE01", IsSuccess: false, ResultMessage: "", ResultObject: reason },
+    { ResultCode: "", IsSuccess: false, ResultMessage: "", ResultObject: reason },
+    { ResultCode: "SMUE01", IsSuccess: true, ResultMessage: "", ResultObject: reason },
+  ]) {
+    const { client } = writeSite({ [EDIT + "ActionMyBookingsUpdateCS"]: () => ({ MyBookingUpdateResponseCS: response }) });
+    const result = await editBooking(client, { bookingId: "SB1", purpose: "New", confirm: true });
+    assert.equal(result.status, "rejected", JSON.stringify(response));
+    assert.equal(result.message, reason);
+  }
+});
+
+test("text FBS gives with SMUE00 is shown when the edit cannot be found afterwards", async () => {
+  const { client } = writeSite({ [EDIT + "ActionMyBookingsUpdateCS"]: () => ({ MyBookingUpdateResponseCS: {
+    ResultCode: "SMUE00", IsSuccess: false, ResultMessage: "", ResultObject: "Your booking is pending approval.",
+  } }) });
+  const result = await editBooking(client, { bookingId: "SB1", purpose: "New", confirm: true });
+  assert.equal(result.status, "not_confirmed");
+  assert.equal(result.message, "Your booking is pending approval.");
+});
+
+test("an edit the bookings list shows as made is updated, whatever FBS's reply said", async () => {
+  const { client } = writeSite({
+    [EDIT + "ActionMyBookingsUpdateCS"]: () => ({ MyBookingUpdateResponseCS: {
+      ResultCode: "SMUE01", IsSuccess: false, ResultMessage: "", ResultObject: "Stale warning",
+    } }),
+    [SEARCH_BOOKINGS]: (_b, n) => ({ MyBookingsSearchResponseCS: ok({
+      CalendarProcessModels: { List: [n === 1 ? editModel : { ...editModel, Purpose: "New" }] },
+    }) }),
+  });
+  assert.equal((await editBooking(client, { bookingId: "SB1", purpose: "New", confirm: true })).status, "updated");
+});
+
 test("a blank false success response without a matching edit remains unconfirmed", async () => {
   const { client } = writeSite({
     [EDIT + "ActionMyBookingsUpdateCS"]: () => ({ MyBookingUpdateResponseCS: {
@@ -394,6 +431,76 @@ test("a credit problem stops the booking", async () => {
   });
   await assert.rejects(createBooking(site.client, { ...slot, purpose: "x", confirm: true }), /Insufficient booking credits/);
   assert.equal(site.count(CREATE), 0);
+});
+
+test("a schedule holding only a different room never books that room", async () => {
+  const site = fakeSite({ [SCHEDULE]: () => ({ BookingScheduleResponseCS: ok(GRID.replace("SP1", "SP2")) }) });
+  await assert.rejects(
+    createBooking(site.client, { ...slot, purpose: "x", useType: "U1", coBookers: ["bob"], confirm: true }),
+    /Facility SP1 is not in the schedule FBS returned/,
+  );
+  assert.equal(site.count(CREATE), 0);
+});
+
+const COBOOKERS = "BookingFlow/BookingDetails/ActionGetCoBookerDetailsCS";
+const coBookerReply = (...people: string[]) => () => ({
+  GetCoBookerDetailsResponseCS: ok({ List: people.map((p, i) => ({ UserID: String(i + 1), NameandEmail: p, BookingCredits: "0" })) }),
+});
+
+test("a co-booker is only someone who matches who was asked for", async () => {
+  for (const [people, asked] of [
+    [["Bob <bob@smu.edu.sg>"], "alice@smu.edu.sg"],
+    [["Jim Bob <jimbob@smu.edu.sg>"], "bob@smu.edu.sg"],
+    [["Bob <bob@smu.edu.sg>"], "carol"],
+  ] as const) {
+    const site = fakeSite({ [COBOOKERS]: coBookerReply(...people) });
+    await assert.rejects(
+      createBooking(site.client, { ...slot, purpose: "x", useType: "U1", coBookers: [asked], confirm: true }),
+      /No eligible co-booker matches/,
+    );
+    assert.equal(site.count(CREATE), 0);
+  }
+});
+
+test("a co-booker is found by full email, label, ID or a partial name that picks out one person", async () => {
+  const people = ["Jim Bob <jimbob@smu.edu.sg>", "Bob Tan <bob@smu.edu.sg>"];
+  for (const asked of ["BOB@smu.edu.sg", "Bob Tan <bob@smu.edu.sg>", "2", "bob tan"]) {
+    const site = fakeSite({ [COBOOKERS]: coBookerReply(...people) });
+    const out = await createBooking(site.client, { ...slot, purpose: "x", useType: "U1", coBookers: [asked], confirm: true });
+    assert.equal(out["booked"], true, `asked for ${asked}`);
+    const sent = JSON.stringify(site.callsTo(CREATE)[0]!.body.inputParameters);
+    assert.ok(sent.includes('"UserID":"2"') && !sent.includes('"UserID":"1"'), `asked for ${asked}`);
+  }
+  const site = fakeSite({ [COBOOKERS]: coBookerReply(...people) });
+  await assert.rejects(
+    createBooking(site.client, { ...slot, purpose: "x", useType: "U1", coBookers: ["bob"], confirm: true }),
+    /matches more than one co-booker/,
+  );
+  assert.equal(site.count(CREATE), 0);
+});
+
+const refused = { IsSuccess: false, ResultObject: "", ResultMessage: "Denied" };
+
+test("a refused credit check or fee lookup stops the booking", async () => {
+  for (const [endpoint, key] of [
+    ["BookingFlow/BookingSchedule/ActionBookingScheduleCreditValidationCS", "BookingScheduleResponseCS"],
+    ["BookingFlow/BookingDetails/ActionGetBookingFeeCS", "GetAmountResponseCS"],
+  ] as const) {
+    const site = fakeSite({ [endpoint]: () => ({ [key]: refused }) });
+    await assert.rejects(
+      createBooking(site.client, { ...slot, purpose: "x", useType: "U1", coBookers: ["bob"], confirm: true }),
+      /FBS said: Denied/,
+    );
+    assert.equal(site.count(CREATE), 0, endpoint);
+  }
+});
+
+test("a refused cancellation fee lookup stops the cancellation", async () => {
+  const site = fakeSite({
+    "MyBookingFlow/BookingsList/ActionMyBookingsGetCancelorEditFeeCS": () => ({ MyBookingsGetCancelorEditFeeResponseCS: refused }),
+  });
+  await assert.rejects(cancelBookings(site.client, ["SB1"], "", true), /FBS said: Denied/);
+  assert.equal(site.count(CANCEL), 0);
 });
 
 test("FBS rejecting the booking is reported as not booked", async () => {
@@ -620,6 +727,52 @@ test("cancelling previews first and only cancels on confirm", async () => {
   assert.equal(done["cancelled"], true);
   assert.equal(site2.count(CANCEL), 1);
   await assert.rejects(cancelBookings(fakeSite().client, ["NOPE"], "", true), /not in your current bookings/);
+});
+
+test("a cancel counts only once My bookings no longer lists the booking", async () => {
+  const confirmed = { SpaceBookingID: "SB1", SpaceName: "GSR 2-1", Status: "Confirmed" };
+  const listing = (rows: unknown[]) => ({ MyBookingsSearchResponseCS: ok({ CalendarProcessModels: { List: rows } }) });
+
+  const gone = await cancelBookings(fakeSite().client, ["SB1"], "", true);
+  assert.equal(gone["status"], "cancelled");
+  assert.equal(gone["verified"], true);
+
+  const markedCancelled = fakeSite({ [SEARCH_BOOKINGS]: (_b, n) => listing([n === 1 ? confirmed : { ...confirmed, Status: "Cancelled" }]) });
+  assert.equal((await cancelBookings(markedCancelled.client, ["SB1"], "", true))["status"], "cancelled");
+
+  const stillThere = fakeSite({ [SEARCH_BOOKINGS]: () => listing([confirmed]) });
+  const unconfirmed = await cancelBookings(stillThere.client, ["SB1"], "", true);
+  assert.equal(unconfirmed["status"], "not_confirmed");
+  assert.equal((unconfirmed["still_active"] as unknown[]).length, 1);
+
+  const refusedSite = fakeSite({
+    [SEARCH_BOOKINGS]: () => listing([confirmed]),
+    // As FBS's own BookingsList page reads it: any text in ResultObject is why the cancel did not happen.
+    [CANCEL]: () => ({ MyBookingsCancelResponseCS: ok({ List: ["", "Too late to cancel"] }) }),
+  });
+  const refusedReply = await cancelBookings(refusedSite.client, ["SB1"], "", true);
+  assert.equal(refusedReply["status"], "rejected");
+  assert.equal(refusedReply["message"], "Too late to cancel");
+
+  const refusedByFlag = fakeSite({
+    [SEARCH_BOOKINGS]: () => listing([confirmed]),
+    [CANCEL]: () => ({ MyBookingsCancelResponseCS: { IsSuccess: false, ResultMessage: "Denied", ResultObject: { List: [] } } }),
+  });
+  assert.equal((await cancelBookings(refusedByFlag.client, ["SB1"], "", true))["status"], "rejected");
+});
+
+test("a cancel whose check afterwards fails is unchecked, not an error, and is not sent again", async () => {
+  const site = fakeSite({
+    [SEARCH_BOOKINGS]: (_b, n) => {
+      if (n > 1) throw new Error("Booking lookup unavailable");
+      return { MyBookingsSearchResponseCS: ok({ CalendarProcessModels: { List: [{ SpaceBookingID: "SB1", SpaceName: "GSR 2-1", Status: "Confirmed" }] } }) };
+    },
+  });
+  const reply = await cancelBookings(site.client, ["SB1"], "", true);
+  assert.equal(reply["status"], "not_confirmed");
+  assert.equal(reply["verified"], false);
+  assert.match(String(reply["note"]), /could not be checked/);
+  assert.equal(site.count(CANCEL), 1);
 });
 
 test("invalid booking times fail before any network call", async () => {

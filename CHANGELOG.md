@@ -3,7 +3,7 @@
 Each release's notes are taken from its section here, so keep the heading as
 `## <version>`.
 
-## 0.1.0 - unreleased
+## 0.1.0 - 2026-11-22
 
 The first release.
 

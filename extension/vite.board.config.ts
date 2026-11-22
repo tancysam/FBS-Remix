@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
+import { thirdPartyLicences } from "./licences.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -15,7 +16,7 @@ export default defineConfig({
   // Tailwind looks for class names under the root, so it is the web app, not this folder.
   root: path.join(here, "..", "web"),
   publicDir: false,
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), thirdPartyLicences(["tailwindcss"])],
   define: { "process.env.NODE_ENV": JSON.stringify("production") },
   build: {
     outDir: path.join(here, "dist", "board"),

@@ -341,7 +341,7 @@ export function createDemoService(options: DemoOptions = {}) {
           credits += Number(t.fee) || 0;
           bookings = bookings.map((b) => (b === t ? { ...b, status: "Cancelled" } : b));
         }
-        return { status: "cancelled", cancelled: true, fbs_messages: ["Cancelled in practice mode."] };
+        return { status: "cancelled", cancelled: true, verified: true, fbs_messages: [] };
       });
     },
 

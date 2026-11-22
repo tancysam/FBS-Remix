@@ -19,7 +19,13 @@ interface LegResult {
   leg: Leg;
   reply?: BookingReply;
   error?: string;
+  /** The booking was sent and no clear answer came back, so FBS may have made it. */
+  unsure?: boolean;
 }
+
+/** FBS may have booked this room: never say it was not booked, and never offer to book its time again. */
+const unconfirmed = (r: LegResult | undefined) =>
+  !!r && !r.reply?.booked && (r.unsure === true || (!r.error && r.reply?.status !== "rejected"));
 
 export interface PlanPanelProps {
   /** Back-to-back bookings in different rooms that together cover the time wanted. */
@@ -118,18 +124,23 @@ export function PlanPanel({ legs, date, today, onBooked, onClose, onFindRoom }: 
   };
 
   const book = useMutation({
-    // One room at a time, stopping at the first one FBS does not accept. Nothing is sent twice.
-    mutationFn: async () => {
+    // One room at a time, stopping at the first one FBS does not accept. Nothing is sent twice. Every room gets the
+    // draft that was reviewed, fixed when confirm was pressed, not whatever the form holds by the time its turn comes.
+    mutationFn: async (sends: { leg: Leg; draft: BookingDraft }[]) => {
       const done: LegResult[] = [];
-      for (const leg of legs) {
+      for (const { leg, draft } of sends) {
         try {
-          const reply = await api.book(draftRef.current(leg), true);
+          const reply = await api.book(draft, true);
           done.push({ leg, reply });
           if (!reply.booked) break;
           onBooked();
         } catch (error) {
           if (error instanceof ApiError && error.code === "session") void client.invalidateQueries({ queryKey: ["session"] });
-          done.push({ leg, error: error instanceof Error ? error.message : "The booking did not go through." });
+          done.push({
+            leg,
+            error: error instanceof Error ? error.message : "The booking did not go through.",
+            unsure: error instanceof ApiError && error.writeSent,
+          });
           break;
         }
       }
@@ -138,8 +149,10 @@ export function PlanPanel({ legs, date, today, onBooked, onClose, onFindRoom }: 
     onSuccess: (done) => {
       setResults(done);
       refresh();
-      if (!done[0]?.reply?.booked) return setStep("form");
+      // Only a first room that surely failed goes back to the form; one FBS may have booked must not be one tap from being sent again.
+      if (!done[0]?.reply?.booked && !unconfirmed(done[0])) return setStep("form");
       setStep("done");
+      if (!done[0]?.reply?.booked) return;
       remember(purpose, people);
       const used = options?.use_types.find((u) => u.id === useType);
       if (used) setLastUseType(used.name);
@@ -185,17 +198,22 @@ export function PlanPanel({ legs, date, today, onBooked, onClose, onFindRoom }: 
     const all = bookedCount === legs.length;
     const waiting = results.some((r) => /pending|approval/i.test(r.reply?.bookings?.[0]?.state ?? ""));
     const stopped = legs.slice(bookedCount);
+    const unsureLeg = results.find(unconfirmed)?.leg;
     body = (
       <div className="flex flex-col gap-4">
         <div className={clsx("rise flex flex-col items-center gap-2 rounded-panel px-4 py-6 text-center", all ? "bg-ok-soft text-ok" : "bg-warn-soft text-pending-ink")}>
           {all ? <CircleCheck className="size-10" aria-hidden /> : <CircleAlert className="size-10" aria-hidden />}
           <h3 className="text-lg font-semibold" role="status">
-            {all ? (waiting ? "Sent for approval" : `Booked, ${legs.length} rooms`) : `Booked ${bookedCount} of ${legs.length} rooms`}
+            {all
+              ? waiting ? "Sent for approval" : `Booked, ${legs.length} rooms`
+              : unsureLeg ? "FBS did not confirm every room" : `Booked ${bookedCount} of ${legs.length} rooms`}
           </h3>
           <p className="text-[13px]">
             {all
               ? `You have ${indexToTime(first.from)} to ${indexToTime(last.to)} covered. Each room is a separate booking in FBS.`
-              : `${indexToTime(stopped[0]!.from)} to ${indexToTime(last.to)} is not booked. What was booked stays yours.`}
+              : unsureLeg
+                ? `FBS may or may not have booked ${unsureLeg.roomName}, ${legTime(unsureLeg)}. Check My bookings before booking that time again.`
+                : `${indexToTime(stopped[0]!.from)} to ${indexToTime(last.to)} is not booked. What was booked stays yours.`}
           </p>
         </div>
         <ol className="flex flex-col gap-2" aria-label="What happened to each room">
@@ -203,7 +221,7 @@ export function PlanPanel({ legs, date, today, onBooked, onClose, onFindRoom }: 
             const result = results[i];
             const booking = result?.reply?.bookings?.[0];
             const ok = result?.reply?.booked === true;
-            const unsure = result && !ok && !result.error && result.reply?.status !== "rejected";
+            const unsure = unconfirmed(result);
             return (
               <li key={leg.roomId + leg.from} className={clsx("rounded-control border px-3 py-2.5", ok ? "border-line" : "border-danger")}>
                 <p className="font-medium break-words">{leg.roomName}</p>
@@ -214,12 +232,12 @@ export function PlanPanel({ legs, date, today, onBooked, onClose, onFindRoom }: 
                   {ok
                     ? `Booked${booking?.reference ? ` · ${booking.reference}` : ""}${booking?.fee && Number(booking.fee) > 0 ? ` · ${creditText(booking.fee)} credits` : ""}`
                     : !result
-                      ? "Not sent, because the room before it failed."
+                      ? "Not sent, because the room before it was not confirmed."
                       : unsure
                         ? "FBS did not confirm this one. Check My bookings before trying again."
                         : `Not booked. ${[...(result.reply?.errors ?? []), result.reply?.message, result.error].filter(Boolean).join(" ")}`}
                 </p>
-                {!ok && (
+                {!ok && !unsure && (
                   <Button size="sm" className="mt-2" onClick={() => onFindRoom(leg)}>
                     Find another room for {legTime(leg)}
                   </Button>
@@ -242,7 +260,7 @@ export function PlanPanel({ legs, date, today, onBooked, onClose, onFindRoom }: 
   } else if (step === "review") {
     body = (
       <div className="flex flex-col gap-4">
-        <Button variant="ghost" size="sm" className="self-start" icon={<ArrowLeft className="size-4" />} onClick={() => setStep("form")}>
+        <Button variant="ghost" size="sm" className="self-start" icon={<ArrowLeft className="size-4" />} disabled={book.isPending} onClick={() => setStep("form")}>
           Back to edit
         </Button>
         <div>
@@ -269,7 +287,7 @@ export function PlanPanel({ legs, date, today, onBooked, onClose, onFindRoom }: 
         {needsApproval && <Notice tone="warn">At least one room needs approval. It is not yours until the approver accepts the request.</Notice>}
         <Notice>The rooms are booked one after the other. If FBS refuses one, the rest are not sent and you are told which ones went through.</Notice>
         <TermsDeclaration accepted={accepted} onChange={setAccepted} />
-        <Button variant="primary" size="lg" disabled={!accepted} busy={book.isPending} onClick={() => book.mutate()}>
+        <Button variant="primary" size="lg" disabled={!accepted} busy={book.isPending} onClick={() => book.mutate(legs.map((leg) => ({ leg, draft: draftFor(leg) })))}>
           {needsApproval ? `Send ${legs.length} booking requests` : `Confirm ${legs.length} bookings`}
         </Button>
         {!accepted && <p className="-mt-2 text-center text-xs text-ink-3">To confirm: accept the terms of use.</p>}
@@ -282,9 +300,9 @@ export function PlanPanel({ legs, date, today, onBooked, onClose, onFindRoom }: 
         <p className="text-[13px] text-ink-2">No single room is free for the whole time, so this moves you between rooms with no gap.</p>
         {legList}
         {failed && (
-          <Notice tone="danger" title={failed.error || failed.reply?.status === "rejected" ? "Nothing was booked" : "FBS did not confirm the first room"}>
+          <Notice tone="danger" title={unconfirmed(failed) ? "FBS did not confirm the first room" : "Nothing was booked"}>
             {[...(failed.reply?.errors ?? []), failed.reply?.message, failed.error].filter(Boolean).join(" ")}{" "}
-            {!failed.error && failed.reply?.status !== "rejected" && (
+            {unconfirmed(failed) && (
               <a className="font-semibold underline" href={linkFor("bookings")}>
                 Check My bookings
               </a>
