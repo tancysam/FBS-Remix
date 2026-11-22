@@ -8,7 +8,7 @@ import {
   writeSite,
 } from "./fake-site.js";
 
-const BOOK = { purpose: "Test booking", useType: "U1", coBookers: ["aisha"] };
+const BOOK = { purpose: "Test booking", useType: "U1", coBookers: ["bob"] };
 const slot = { spaceId: "SP1", date: DATE, start: "14:00", end: "15:00" };
 
 type SessionStatus = {
@@ -280,7 +280,7 @@ test("a write is refused when the account changed since the board signed in", as
 test("a blank co-booker is refused before anything is sent", async () => {
   const site = fakeSite();
   const service = createService(site.client);
-  await assert.rejects(service.book({ ...slot, ...BOOK, coBookers: ["aisha", " "] }, true), /co-booker is blank/);
+  await assert.rejects(service.book({ ...slot, ...BOOK, coBookers: ["bob", " "] }, true), /co-booker is blank/);
   assert.equal(site.calls.length, 0);
 });
 

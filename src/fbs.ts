@@ -345,7 +345,8 @@ export async function creditCheck(client: FbsClient, date: string, selectedJson:
       ClientToken: id.clientToken,
     },
   );
-  return str((credit["BookingScheduleResponseCS"] as Rec | undefined)?.["ResultObject"]).trim();
+  // A refused or unreadable check throws rather than reading as "" (allowed).
+  return str(wrapper(credit, "BookingScheduleResponseCS")["ResultObject"]).trim();
 }
 
 /** Runs the read-only half of the booking wizard: slot check, credit check, details form. */
@@ -353,7 +354,8 @@ export async function prepareBooking(client: FbsClient, req: BookingRequest): Pr
   assertDate(req.date);
   validateBookingTimes(req);
   const rooms = await getSchedule(client, [req.spaceId], req.date);
-  const room = rooms.find((r) => r.spaceId === req.spaceId) ?? (rooms.length === 1 ? rooms[0] : undefined);
+  // Only the room asked for: its ID goes into every later step, so another room here would be booked instead.
+  const room = rooms.find((r) => r.spaceId === req.spaceId);
   if (!room) throw new Error(`Facility ${req.spaceId} is not in the schedule FBS returned.`);
   const selectedJson = selectSlots(room, req);
   const id = await client.identity();
@@ -548,11 +550,15 @@ async function resolveCoBookers(
       str(record["StartDateTimeText"]),
       str(record["EndDateTimeText"]),
     );
+    // Only someone who matches what was asked for, never whoever FBS happens to return. An email must match in
+    // full ("bob@…" is not "jimbob@…"); a partial name is fine, as long as it picks out one person.
     const want = who.trim().toLowerCase();
-    const exact = found.filter(
-      (c) => str(c["UserID"]).toLowerCase() === want || str(c["NameandEmail"]).toLowerCase().includes(want),
-    );
-    const pool = exact.length ? exact : found;
+    const pool = found.filter((c) => {
+      const label = str(c["NameandEmail"]).trim().toLowerCase();
+      if (str(c["UserID"]).toLowerCase() === want || label === want) return true;
+      if (want.includes("@")) return /[\w.+-]+@[\w.-]+/.exec(label)?.[0] === want;
+      return label.includes(want);
+    });
     if (pool.length !== 1) {
       const names = pool.map((c) => str(c["NameandEmail"])).slice(0, 10).join("; ");
       throw new Error(
@@ -642,7 +648,8 @@ export async function createBooking(client: FbsClient, input: CreateInput): Prom
           EndDateTimeText: r["EndDateTimeText"],
         },
       });
-      const amount = str((fee["GetAmountResponseCS"] as Rec | undefined)?.["ResultObject"]);
+      // A refused lookup throws, so a booking never goes ahead on the form's placeholder fee.
+      const amount = str(wrapper(fee, "GetAmountResponseCS")["ResultObject"]);
       if (amount !== "" && Number.isFinite(Number(amount))) r["BookingFee"] = amount;
     }
   }
@@ -782,9 +789,8 @@ export async function cancelBookings(
       ClientToken: clientToken,
     },
   );
-  const fees = toOptions(
-    (feeData["MyBookingsGetCancelorEditFeeResponseCS"] as Rec | undefined)?.["ResultObject"],
-  );
+  // A refused lookup throws rather than reading as "no cancellation fee".
+  const fees = toOptions(wrapper(feeData, "MyBookingsGetCancelorEditFeeResponseCS")["ResultObject"]);
 
   if (!confirm) {
     return {
