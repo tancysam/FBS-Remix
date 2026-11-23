@@ -5,6 +5,7 @@ import { createService, type BookingChanges, type ListStore } from "../../../src
 import type { VersionCache } from "../../../src/versions.js";
 
 export type { Priority };
+export { idList, idText } from "../../../src/ids.js";
 
 export interface Option {
   id: string;
@@ -257,8 +258,10 @@ async function run<T>(fn: () => Promise<unknown>): Promise<T> {
 
 export interface RoomQuery {
   date: string;
+  /** One building ID, or several separated by commas. */
   building?: string;
   level?: string;
+  /** One facility type ID, or several separated by commas. */
   type?: string;
   capacity?: string;
   equipment?: string;

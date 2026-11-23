@@ -97,6 +97,21 @@ room on every floor fits its label.
 - The facility search caps at 50 rooms per call. Broader searches are split by
   building, level and facility type and merged, and a search that still cannot
   be split reports truncation instead of silently returning partial results.
+- FBSM's search page puts one building and one facility type in each request,
+  though `ActionSearchCS` takes lists. When several are chosen
+  (`type=T1,T2` in the URL), the board sends one search per building and type
+  pair, exactly as FBSM would, and joins the rooms (`src/ids.ts`,
+  `service.rooms`). Each pair's room list is kept on its own, so adding a type
+  only searches the new one.
+- What the server does with more than one ID in a list, tested live on
+  2026-11-23 (module version `Lv9fcYdKqEVuoaj9K9DIyg`, read-only searches):
+  - `Buildings`: only the last ID is used. School of Accountancy gave 18
+    Group Study Rooms and SCIS 1 gave 13; both in one list gave SCIS 1's 13.
+  - `FacilityTypes`: rooms of any of the types. In School of Accountancy,
+    Group Study Room (18) and Classroom (1) in one list gave exactly those 19
+    of the building's 34 rooms.
+  - `Levels` and `Equipment` were not tested.
+  FBSM itself never sends more than one, so neither behaviour is promised.
 - Requests to FBS go one at a time, at least 0.4 s apart, most urgent first.
 - The availability table is parsed with the same cell rules as the site's own
   script; FBS's error messages are passed back as-is.

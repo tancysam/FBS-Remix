@@ -2,19 +2,24 @@ import clsx from "clsx";
 import { Bookmark, CalendarDays, ChevronLeft, ChevronRight, SlidersHorizontal, Star, X } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { api, type Filters, keys } from "../../lib/api";
+import { api, type Filters, idList, idText, keys } from "../../lib/api";
 import { useMediaQuery } from "../../lib/hooks";
 import { useStored } from "../../lib/store";
 import { addDays, dayNumber, diffDays, durationLabel, indexToTime, isWeekend, longDate, weekdayShort } from "../../lib/time";
-import { Button, Chip, ChipSelect, DateButton, Dialog, IconButton, Input, SearchField, Select, SlidingHighlight } from "../../ui/kit";
+import { Button, Chip, ChipMultiSelect, ChipSelect, DateButton, Dialog, IconButton, Input, MultiSelect, SearchField, Select, SlidingHighlight } from "../../ui/kit";
 
 type Params = Record<string, string>;
 
 /** How long the service counts a saved room list or filter list as current. */
 export const LIST_STALE_MS = 24 * 3600_000;
 
-/** The building, level and facility type lists. A list kept from an earlier visit shows at once; one older than a day is checked again behind it, when nothing else is waiting. */
-export function useFilterLists(building: string | undefined) {
+/**
+ * The building, level and facility type lists. A list kept from an earlier visit shows at once; one older than a day is checked again behind it, when nothing else is waiting.
+ * `buildings` is the building filter, one ID or several. Levels belong to one building, so the lists are that building's only when exactly one is chosen, and the whole campus's otherwise.
+ */
+export function useFilterLists(buildings: string | undefined) {
+  const ids = idList(buildings);
+  const building = ids.length === 1 ? ids[0] : undefined;
   return useQuery({
     queryKey: keys.filters(building),
     queryFn: () => api.filters(building, api.remembered.filters(building) ? "idle" : "normal"),
@@ -155,6 +160,12 @@ export function FilterBar({
   const times = Array.from({ length: 49 }, (_, i) => i).filter((i) => i >= 12);
 
   const options = (list: { id: string; name: string }[] | undefined) => (list ?? []).map((o) => ({ value: o.id, label: o.name }));
+  // Several facility types and buildings can be chosen; each is kept in the URL as IDs separated by commas.
+  const types = idList(params["type"]);
+  const buildings = idList(params["building"]);
+  const setTypes = (ids: string[]) => setParams({ type: idText(ids) });
+  // A level belongs to one building, so it is cleared whenever the buildings change.
+  const setBuildings = (ids: string[]) => setParams({ building: idText(ids), level: undefined });
   const current = Object.fromEntries(VIEW_KEYS.filter((k) => params[k]).map((k) => [k, params[k]!]));
   const applyView = (view: SavedView) => {
     setCustom(false);
@@ -230,19 +241,17 @@ export function FilterBar({
             <SlidersHorizontal className="size-3.5" />
             {extra > 0 && extra}
           </Chip>
-          <ChipSelect
+          <ChipMultiSelect
             label="Facility type"
-            on={Boolean(params["type"])}
-            value={params["type"] ?? ""}
-            onChange={(v) => setParams({ type: v })}
+            values={types}
+            onChange={setTypes}
             disabled={!filters}
             options={[{ value: "", label: "All types" }, ...options(filters?.facilityTypes)]}
           />
-          <ChipSelect
+          <ChipMultiSelect
             label="Building"
-            on={Boolean(params["building"])}
-            value={params["building"] ?? ""}
-            onChange={(v) => setParams({ building: v, level: undefined })}
+            values={buildings}
+            onChange={setBuildings}
             disabled={!filters}
             options={[{ value: "", label: "All buildings" }, ...options(filters?.buildings)]}
           />
@@ -258,19 +267,19 @@ export function FilterBar({
         </div>
       ) : (
       <div className="grid grid-cols-2 items-end gap-x-2 gap-y-2 md:grid-cols-4 xl:flex xl:flex-wrap [&_div:has(>label)]:gap-1 [&_label]:leading-tight">
-        <Select
+        <MultiSelect
           label="Facility type"
           className="xl:w-44"
-          value={params["type"] ?? ""}
-          onChange={(v) => setParams({ type: v })}
+          values={types}
+          onChange={setTypes}
           disabled={!filters}
           options={[{ value: "", label: "All types" }, ...options(filters?.facilityTypes)]}
         />
-        <Select
+        <MultiSelect
           label="Building"
           className="xl:w-44"
-          value={params["building"] ?? ""}
-          onChange={(v) => setParams({ building: v, level: undefined })}
+          values={buildings}
+          onChange={setBuildings}
           disabled={!filters}
           options={[{ value: "", label: "All buildings" }, ...options(filters?.buildings)]}
         />
@@ -308,14 +317,16 @@ export function FilterBar({
             </>
           }
         >
-          <div className="grid grid-cols-2 gap-3">
+          {/* Top-aligned, so a field with a hint under it does not stretch the one beside it. */}
+          <div className="grid grid-cols-2 items-start gap-3">
             {mobile && !hideTime && timeControls}
             {mobile && roomSearch}
             <Select
               label="Level"
               value={params["level"] ?? ""}
               onChange={(v) => setParams({ level: v })}
-              disabled={!filters}
+              disabled={!filters || buildings.length > 1}
+              hint={buildings.length > 1 ? "Choose one building to pick a level." : undefined}
               options={[{ value: "", label: "Any level" }, ...options(filters?.levels)]}
             />
             <Select

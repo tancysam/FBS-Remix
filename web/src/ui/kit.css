@@ -845,6 +845,61 @@
     transform: scale(0.7);
   }
 }
+/* A list where several can be chosen: the first chosen name, then how many more. */
+.k-select-values {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.k-select-first {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.k-select-more {
+  flex: 0 0 auto;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+/* Each choice has a tick box on the left, like a checkbox, so it reads as "choose any". */
+.k-select-item-multi {
+  gap: 10px;
+  padding: 0 14px 0 9px;
+}
+.k-select-box {
+  position: relative;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--brand-ink);
+}
+.k-select-box::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  background: var(--brand);
+  opacity: 0;
+  scale: 0.6;
+  transition:
+    opacity var(--duration-fast) var(--ease-standard),
+    scale var(--duration-standard) var(--ease-spring);
+}
+.k-select-box svg {
+  position: relative;
+  opacity: 0;
+  transition: opacity var(--duration-fast) var(--ease-standard);
+}
+.k-select-item[data-state="checked"] .k-select-box::before,
+.k-select-item[data-state="checked"] .k-select-box svg {
+  opacity: 1;
+  scale: 1;
+}
 
 /* Calendar. Six weeks always, so the panel keeps one height from month to month. */
 .k-calendar {
@@ -1511,7 +1566,8 @@
   .k-search-clear:active,
   .k-dialog-close:active,
   .k-toast-action:active,
-  .k-toast-close:active {
+  .k-toast-close:active,
+  .k-select-box::before {
     scale: none !important;
   }
 }

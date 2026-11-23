@@ -3,6 +3,12 @@
 Each release's notes are taken from its section here, so keep the heading as
 `## <version>`.
 
+## Unreleased
+
+- Facility type and Building now take more than one choice: tick as many as you
+  like and the board shows the rooms for all of them. Level can be picked when
+  one building is chosen.
+
 ## 0.1.1 - 2026-11-23
 
 - The toolbar menu has a new layout: Open FBS Remix at the top, then an Open

@@ -34,7 +34,7 @@ export const TOUR_COPY: Record<TourStepId, StepCopy> = {
   },
   filters: {
     title: "Filter the board",
-    body: "Narrow by facility type, building, how long you need or time of day. Favourites shows starred rooms, and More adds capacity and equipment.",
+    body: "Narrow by facility type and building (pick as many of each as you like), how long you need or time of day. Favourites shows starred rooms, and More adds capacity and equipment.",
   },
   drag: {
     title: "Pick a time",

@@ -1,5 +1,6 @@
 import type { BookingDraft, Filters, RoomQuery } from "../lib/api";
 import { diffDays, sgtNow, timeToIndex } from "../lib/time";
+import { searchParts } from "../../../src/ids.js";
 import {
   baseDay,
   type DemoBooking,
@@ -172,7 +173,14 @@ export function createDemoService(options: DemoOptions = {}) {
     },
 
     async rooms(q: RoomQuery & { fresh?: boolean; priority?: unknown; onProgress?: (done: number, total: number) => void }) {
-      return reply(() => ({ rooms: DEMO_ROOMS.filter((r) => matches(r, q)).map((r) => ({ id: r.id, name: r.name })) }));
+      // Like the real service: one list per building and type pair, joined in the order they were chosen.
+      return reply(() => {
+        const found = new Map<string, { id: string; name: string }>();
+        for (const part of searchParts(q)) {
+          for (const r of DEMO_ROOMS) if (matches(r, part) && !found.has(r.id)) found.set(r.id, { id: r.id, name: r.name });
+        }
+        return { rooms: [...found.values()] };
+      });
     },
 
     // Nothing is kept between visits in practice, so every list is fetched (slowly) and the loading states show.

@@ -1,6 +1,7 @@
 import clsx from "clsx";
 import { CalendarDays, ChevronRight, Search, Star } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
+import { idList, type Option } from "../../lib/api";
 import { useVisit } from "../../lib/store";
 import { addDays, dayNumber, diffDays, durationLabel, friendlyDate, indexToTime, weekdayShort } from "../../lib/time";
 import { Button, Chip, ChipSelect, DateButton, Notice, Segmented, Select, Spinner } from "../../ui/kit";
@@ -10,6 +11,16 @@ import type { RowData } from "./Grid";
 import { type Clock, dateOf, type Leg, type Need, needOf, shorterThatFits, startTimes, type Suggestion, suggestRooms, type Wait } from "./model";
 
 type When = "any" | "later" | "day";
+
+const and = new Intl.ListFormat("en-GB", { type: "conjunction" });
+
+/** The chosen names in a list filter ("Seminar Room and Classroom"), or how many when the list has not come yet. */
+function namesOf(list: Option[] | undefined, ids: string | undefined, plural: string): string | undefined {
+  const chosen = idList(ids);
+  const names = chosen.flatMap((id) => list?.find((o) => o.id === id)?.name ?? []);
+  if (names.length === chosen.length && names.length > 0) return and.format(names);
+  return chosen.length > 1 ? `${chosen.length} ${plural}` : undefined;
+}
 const WHEN: { id: When; label: string }[] = [
   { id: "any", label: "Any time" },
   { id: "later", label: "Later today" },
@@ -171,9 +182,9 @@ export function QuickBook({
   const whenText = [from !== undefined && `from ${indexToTime(from)}`, dayText].filter(Boolean).join(" ");
   const nextDay = friendlyDate(addDays(date, 1), clock.today).toLowerCase();
 
-  const typeName = filters?.facilityTypes.find((t) => t.id === draft["type"])?.name;
-  const buildingName = filters?.buildings.find((b) => b.id === draft["building"])?.name;
-  const where = draft["fav"] === "1" ? "Your favourite rooms" : `${typeName ?? "All facility types"} in ${buildingName ?? "all buildings"}`;
+  const typeNames = namesOf(filters?.facilityTypes, draft["type"], "facility types");
+  const buildingNames = namesOf(filters?.buildings, draft["building"], "buildings");
+  const where = draft["fav"] === "1" ? "Your favourite rooms" : `${typeNames ?? "All facility types"} in ${buildingNames ?? "all buildings"}`;
 
   const list = (items: Suggestion[]) => {
     const shown = expanded ? items : items.slice(0, FIRST_FEW);
