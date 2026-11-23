@@ -608,6 +608,7 @@ export function BoardPage({ editor, setEditor, sheet, setSheet }: {
             params={params}
             setParams={setFilterParams}
             filters={filters.data}
+            listsCurrent={!filters.isPlaceholderData}
             searchRef={searchRef}
             trailing={
               <Chip on={wholeDay} onClick={() => setWholeDay(!wholeDay)} title={wholeDay ? "Go back to 12 hours at a time" : "Show every hour of the day at once"}>

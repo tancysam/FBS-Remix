@@ -132,6 +132,7 @@ export function FilterBar({
   params,
   setParams,
   filters,
+  listsCurrent = true,
   searchRef,
   hideTime,
   trailing,
@@ -139,6 +140,8 @@ export function FilterBar({
   params: Params;
   setParams: SetParams;
   filters?: Filters;
+  /** False while `filters` are still the lists of the buildings chosen before. */
+  listsCurrent?: boolean;
   searchRef: React.RefObject<HTMLInputElement | null>;
   /** True where the page has its own duration and time controls, so they are not repeated here. */
   hideTime?: boolean;
@@ -163,9 +166,32 @@ export function FilterBar({
   // Several facility types and buildings can be chosen; each is kept in the URL as IDs separated by commas.
   const types = idList(params["type"]);
   const buildings = idList(params["building"]);
-  const setTypes = (ids: string[]) => setParams({ type: idText(ids) });
+  // Choices are kept in the menu's order, so one set of choices is always the same filter (and saved view).
+  const inOrder = (ids: string[], list: { id: string }[] | undefined) => {
+    const at = new Map(list?.map((o, i) => [o.id, i]));
+    return idText([...ids].sort((a, b) => (at.get(a) ?? Infinity) - (at.get(b) ?? Infinity) || a.localeCompare(b)));
+  };
+  const setTypes = (ids: string[]) => setParams({ type: inOrder(ids, filters?.facilityTypes) });
   // A level belongs to one building, so it is cleared whenever the buildings change.
-  const setBuildings = (ids: string[]) => setParams({ building: idText(ids), level: undefined });
+  const setBuildings = (ids: string[]) => setParams({ building: inOrder(ids, filters?.buildings), level: undefined });
+  // A choice the current lists do not have (a type the one chosen building lacks, or one from an old link)
+  // could not be seen or unticked in the menu, so it is dropped. So is a level once several buildings are chosen.
+  const typeParam = params["type"];
+  const buildingParam = params["building"];
+  const levelParam = params["level"];
+  useEffect(() => {
+    if (!filters || !listsCurrent) return;
+    const patch: Record<string, string | undefined> = {};
+    const known = (list: { id: string }[]) => new Set(list.map((o) => o.id));
+    const typeIds = idList(typeParam);
+    const types = known(filters.facilityTypes);
+    if (typeIds.some((id) => !types.has(id))) patch["type"] = idText(typeIds.filter((id) => types.has(id)));
+    const buildingIds = idList(buildingParam);
+    const buildings = known(filters.buildings);
+    if (buildingIds.some((id) => !buildings.has(id))) patch["building"] = idText(buildingIds.filter((id) => buildings.has(id)));
+    if (levelParam && buildingIds.length > 1) patch["level"] = undefined;
+    if (Object.keys(patch).length > 0) setParams(patch, true);
+  }, [filters, listsCurrent, typeParam, buildingParam, levelParam, setParams]);
   const current = Object.fromEntries(VIEW_KEYS.filter((k) => params[k]).map((k) => [k, params[k]!]));
   const applyView = (view: SavedView) => {
     setCustom(false);

@@ -1550,6 +1550,11 @@
   animation: none !important;
   transition: none !important;
 }
+/* :is() cannot match a pseudo-element, so the tick box is named on its own. */
+[data-input="keys"] .k-select-box::before,
+[data-input="keys"] .k-select-box svg {
+  transition: none !important;
+}
 
 /* Reduced motion: nothing travels. Toasts still fade, so one arriving is noticed. */
 @media (prefers-reduced-motion: reduce) {

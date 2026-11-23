@@ -15,11 +15,12 @@ type When = "any" | "later" | "day";
 const and = new Intl.ListFormat("en-GB", { type: "conjunction" });
 
 /** The chosen names in a list filter ("Seminar Room and Classroom"), or how many when the list has not come yet. */
-function namesOf(list: Option[] | undefined, ids: string | undefined, plural: string): string | undefined {
+function namesOf(list: Option[] | undefined, ids: string | undefined, one: string, many: string): string | undefined {
   const chosen = idList(ids);
   const names = chosen.flatMap((id) => list?.find((o) => o.id === id)?.name ?? []);
   if (names.length === chosen.length && names.length > 0) return and.format(names);
-  return chosen.length > 1 ? `${chosen.length} ${plural}` : undefined;
+  if (chosen.length === 0) return undefined;
+  return `${chosen.length} ${chosen.length === 1 ? one : many}`;
 }
 const WHEN: { id: When; label: string }[] = [
   { id: "any", label: "Any time" },
@@ -182,8 +183,8 @@ export function QuickBook({
   const whenText = [from !== undefined && `from ${indexToTime(from)}`, dayText].filter(Boolean).join(" ");
   const nextDay = friendlyDate(addDays(date, 1), clock.today).toLowerCase();
 
-  const typeNames = namesOf(filters?.facilityTypes, draft["type"], "facility types");
-  const buildingNames = namesOf(filters?.buildings, draft["building"], "buildings");
+  const typeNames = namesOf(filters?.facilityTypes, draft["type"], "facility type", "facility types");
+  const buildingNames = namesOf(filters?.buildings, draft["building"], "building", "buildings");
   const where = draft["fav"] === "1" ? "Your favourite rooms" : `${typeNames ?? "All facility types"} in ${buildingNames ?? "all buildings"}`;
 
   const list = (items: Suggestion[]) => {
@@ -356,7 +357,7 @@ export function QuickBook({
       </div>
       {!wide && (
         <Field label="Where">
-          <FilterBar params={draft} setParams={edit} filters={filters} searchRef={searchRef} hideTime />
+          <FilterBar params={draft} setParams={edit} filters={filters} listsCurrent={!lists.isPlaceholderData} searchRef={searchRef} hideTime />
           {lists.isError && <Notice tone="danger">Could not load the filter lists. {lists.error.message}</Notice>}
         </Field>
       )}

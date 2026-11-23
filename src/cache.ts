@@ -35,8 +35,13 @@ export class KeptCache<T> {
   constructor(
     private readonly freshMs: number,
     private readonly keepMs: number,
-    private readonly max: number,
+    private max: number,
   ) {}
+
+  /** Keeps at least `n` entries from now on, so one task that saves that many does not push out its own. */
+  fit(n: number): void {
+    this.max = Math.max(this.max, n);
+  }
 
   /** The entry when it is still fresh. */
   get(key: string): { value: T; at: number } | undefined {

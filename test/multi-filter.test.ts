@@ -102,3 +102,49 @@ test("a level with several buildings is looked up in each building's own list", 
   const levels = site.calls.filter((c) => c.endpoint === SEARCH).map((c) => c.body.inputParameters.SearchRequest.Levels.List);
   assert.deepEqual(levels, [["L2"], ["L2"]]);
 });
+
+test("a part that is split moves the count along with its own searches", async () => {
+  const site = fakeSite({
+    [SEARCH]: (body) => {
+      const req = body.inputParameters.SearchRequest;
+      // T1 across campus hits the 50-room cap, so it is split by building.
+      const full = req.FacilityTypes.List[0] === "T1" && !req.Buildings.List[0];
+      const rooms = Array.from({ length: full ? 50 : 3 }, (_, i) => opt(`SP-${req.Buildings.List[0]}-${req.FacilityTypes.List[0]}-${i}`, "Room"));
+      return { SearchResponse: ok({ List: rooms }) };
+    },
+    "BookingFlow/FacilitySearch/DataActionFacilityTypes": () => ({ FacilityTypesList: ok({ List: [opt("T1", "Group Study Room"), opt("T2", "Seminar Room")] }) }),
+  });
+  const seen: [number, number][] = [];
+  await createService(site.client).rooms({ date: DATE, type: "T1,T2", onProgress: (done, total) => seen.push([done, total]) });
+  assert.deepEqual(seen, [[0, 2], [0, 3], [1, 3], [2, 3], [2, 3], [3, 3]]);
+});
+
+test("a search of more parts than the usual cache keeps every one of them", async () => {
+  const types = Array.from({ length: 25 }, (_, i) => `T${i + 1}`);
+  const site = fakeSite({
+    "BookingFlow/FacilitySearch/DataActionFacilityTypes": () => ({ FacilityTypesList: ok({ List: types.map((t) => opt(t, `Type ${t}`)) }) }),
+  });
+  const service = createService(site.client);
+  const q = { building: "B1,B2", type: types.join(",") };
+  await service.rooms({ date: DATE, ...q });
+  assert.equal(site.count(SEARCH), 50);
+  assert.ok(service.remembered.rooms(q), "all 50 lists are still kept");
+});
+
+test("lists found before someone else signed in are not joined with theirs", async () => {
+  let who = "jane.2024";
+  const site = multiSite();
+  Object.defineProperty(site.client, "username", { get: () => who });
+  const service = createService(site.client);
+  await service.rooms({ date: DATE, type: "T1" });
+  const original = site.client.serverAction.bind(site.client);
+  // Bob signs in while the second type is being searched.
+  site.client.serverAction = (async (endpoint: string, ...rest: unknown[]) => {
+    const reply = await (original as any)(endpoint, ...rest);
+    if (endpoint === SEARCH && (rest[1] as any)?.SearchRequest?.FacilityTypes?.List[0] === "T2") who = "bob.2024";
+    return reply;
+  }) as typeof site.client.serverAction;
+  await service.rooms({ date: DATE, type: "T1,T2" });
+  // Jane's T1 list was dropped, so T1 is searched again for Bob.
+  assert.deepEqual(sent(site), [[[""], ["T1"]], [[""], ["T2"]], [[""], ["T1"]]]);
+});
