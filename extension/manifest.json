@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "FBS Remix",
+  "name": "FBS Remix (Beta)",
   "description": "A better interface for SMU's Facility Booking System — compare rooms side by side, check floor maps, and manage bookings.",
   "minimum_chrome_version": "120",
   "permissions": [

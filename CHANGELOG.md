@@ -3,11 +3,12 @@
 Each release's notes are taken from its section here, so keep the heading as
 `## <version>`.
 
-## Unreleased
+## 0.2.0 - 2026-11-23
 
 - Facility type and Building now take more than one choice: tick as many as you
   like and the board shows the rooms for all of them. Level can be picked when
   one building is chosen.
+- The extension is now named FBS Remix (Beta) in Chrome.
 
 ## 0.1.1 - 2026-11-23
 
