@@ -22,12 +22,15 @@ import {
   searchFacilities,
 } from "./fbs.js";
 import { assertDate, type RoomSchedule, timeToIndex, todaySgt } from "./grid.js";
+import { searchParts } from "./ids.js";
 
 const SCHEDULE_TTL_MS = 45_000;
 /** A saved room list or filter list counts as current for this long, and is kept for `LISTS_KEEP_MS`. */
 const ROOMS_TTL_MS = 24 * 3600_000;
 const LISTS_KEEP_MS = 30 * 24 * 3600_000;
 const MAX_SAVED_LISTS = 12;
+/** One room list is kept per building and facility type pair, so a search over several of each keeps several. */
+const MAX_SAVED_ROOM_LISTS = 40;
 const DETAILS_TTL_MS = 24 * 3600_000;
 const MAX_ROOMS_PER_CALL = 10;
 /** SMU changes its notices a few times a term, so one read in half an hour is plenty. */
@@ -37,14 +40,16 @@ type Rec = Record<string, unknown>;
 
 export interface RoomQuery {
   date?: string;
+  /** One building ID, or several separated by commas. */
   building?: string;
   level?: string;
+  /** One facility type ID, or several separated by commas. */
   type?: string;
   capacity?: string;
   equipment?: string;
   fresh?: boolean;
   priority?: Priority;
-  /** Called while a search that FBS caps at 50 rooms is split, with the parts done and the parts in all. */
+  /** Called while a search takes more than one request, with the parts done and the parts in all. */
   onProgress?: (done: number, total: number) => void;
 }
 
@@ -86,7 +91,10 @@ function savedLists(store?: ListStore): SavedLists {
   return lists;
 }
 
-/** The key of a room list: which rooms match does not depend on the day, so one search serves every date. */
+/**
+ * The key of one part's room list (see `searchParts`): which rooms match does not depend on the day, so one
+ * search serves every date.
+ */
 const roomKey = (q: RoomQuery) =>
   JSON.stringify({
     building: q.building || undefined,
@@ -95,6 +103,13 @@ const roomKey = (q: RoomQuery) =>
     capacity: q.capacity || undefined,
     equipment: q.equipment || undefined,
   });
+
+/** Room lists joined in order, each room once. */
+function joinRooms(lists: Room[][]): Room[] {
+  const rooms = new Map<string, Room>();
+  for (const list of lists) for (const room of list) if (!rooms.has(room.id)) rooms.set(room.id, room);
+  return [...rooms.values()];
+}
 
 export interface BookingDraft {
   spaceId: string;
@@ -176,13 +191,14 @@ function people(value: unknown): string[] | undefined {
  */
 export function createService(client: FbsClient, store?: ListStore) {
   const schedules = new TtlCache<PublicRoom>(SCHEDULE_TTL_MS);
-  const savedRooms = new KeptCache<Room[]>(ROOMS_TTL_MS, LISTS_KEEP_MS, MAX_SAVED_LISTS);
   const details = new TtlCache<Rec>(DETAILS_TTL_MS);
   /** Which room each booking is in. A booking never changes room, so these keep. */
   const bookingRooms = new TtlCache<string>(DETAILS_TTL_MS);
   const notices = new TtlCache<Announcement[]>(ANNOUNCEMENTS_TTL_MS);
   const savedFilters = new KeptCache<Filters>(ROOMS_TTL_MS, LISTS_KEEP_MS, MAX_SAVED_LISTS);
   const initial = savedLists(store);
+  // A search over many buildings and types may have saved more than the usual number of lists.
+  const savedRooms = new KeptCache<Room[]>(ROOMS_TTL_MS, LISTS_KEEP_MS, Math.max(MAX_SAVED_ROOM_LISTS, Object.keys(initial.rooms).length));
   let user = initial.user;
   for (const [key, hit] of Object.entries(initial.rooms)) savedRooms.set(key, hit.value, hit.at);
   for (const [key, hit] of Object.entries(initial.filters)) savedFilters.set(key, hit.value, hit.at);
@@ -303,35 +319,75 @@ export function createService(client: FbsClient, store?: ListStore) {
       );
     },
 
+    /**
+     * The rooms that match, in FBS's order. Several buildings or facility types are searched one pair at a time
+     * (see `searchParts`), each pair's list is kept on its own, and the lists are joined in the order chosen.
+     */
     async rooms(q: RoomQuery) {
-      const input = {
-        date: assertDate(q.date ?? todaySgt()),
-        building: q.building || undefined,
-        level: q.level || undefined,
-        facilityType: q.type || undefined,
-        capacity: q.capacity || undefined,
-        equipment: q.equipment || undefined,
-      };
-      const key = roomKey(q);
+      const date = assertDate(q.date ?? todaySgt());
       checkUser();
-      const hit = q.fresh === true ? undefined : savedRooms.get(key);
-      if (hit) return { rooms: hit.value };
-      const list = await read(
-        () => withFilters((known) => searchFacilities(client, input, known, q.onProgress)),
-        q.priority ?? "normal",
-        true,
-      );
-      savedRooms.set(key, list);
-      persist();
-      return { rooms: list };
+      const parts = searchParts(q);
+      // Every part of this search is kept, however many there are.
+      savedRooms.fit(parts.length);
+      const collect = async () => {
+        const lists = parts.map((part) => (q.fresh === true ? undefined : savedRooms.get(roomKey(part))?.value));
+        const missing = parts.flatMap((part, i) => (lists[i] ? [] : [i]));
+        // One part reports how its own search is split. Several count one each until a part is split, which
+        // then counts as many as its split searches, so the count keeps moving through a long part.
+        const several = missing.length > 1;
+        let done = 0;
+        let total = missing.length;
+        if (several) q.onProgress?.(0, total);
+        for (const i of missing) {
+          const part = parts[i]!;
+          const input = {
+            date,
+            building: part.building || undefined,
+            level: part.level || undefined,
+            facilityType: part.type || undefined,
+            capacity: part.capacity || undefined,
+            equipment: part.equipment || undefined,
+          };
+          let counted = 1;
+          const progress = several
+            ? (inner: number, of: number) => {
+                if (of > counted) {
+                  total += of - counted;
+                  counted = of;
+                }
+                q.onProgress?.(done + inner, total);
+              }
+            : q.onProgress;
+          // Each part waits its turn on its own, so something more urgent can go between them.
+          const list = await read(
+            () => withFilters((known) => searchFacilities(client, input, known, progress)),
+            q.priority ?? "normal",
+            true,
+          );
+          savedRooms.set(roomKey(part), list);
+          persist();
+          lists[i] = list;
+          done += counted;
+          if (several) q.onProgress?.(done, total);
+        }
+        return lists as Room[][];
+      };
+      const owner = user;
+      let lists = await collect();
+      // Someone else signed in part way through, so the lists found before that were theirs: ask again.
+      if (user !== owner) lists = await collect();
+      return { rooms: joinRooms(lists) };
     },
 
     /** What is kept from earlier, fresh or not, without sending anything. */
     remembered: {
+      /** Only when every part's list is kept; `at` is when the oldest of them was fetched. */
       rooms(q: RoomQuery): { rooms: Room[]; at: number } | undefined {
         checkUser();
-        const hit = savedRooms.kept(roomKey(q));
-        return hit && { rooms: hit.value, at: hit.at };
+        const hits = searchParts(q).map((part) => savedRooms.kept(roomKey(part)));
+        if (hits.some((hit) => !hit)) return undefined;
+        const kept = hits as { value: Room[]; at: number }[];
+        return { rooms: joinRooms(kept.map((hit) => hit.value)), at: Math.min(...kept.map((hit) => hit.at)) };
       },
       filters(building = ""): { filters: Filters; at: number } | undefined {
         checkUser();

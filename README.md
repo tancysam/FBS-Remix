@@ -29,6 +29,7 @@ book from the same screen.
 You also get:
 
 - Week view to check one room across several days
+- Pick several facility types and buildings at once
 - "Find me a room" on desktop and "Quick book" on phones
 - A review screen with SMU's terms before anything is sent
 - A floor map showing where each room is

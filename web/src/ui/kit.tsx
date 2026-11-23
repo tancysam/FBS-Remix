@@ -283,6 +283,181 @@ export function ChipSelect({
   );
 }
 
+/**
+ * Any number of choices from a list, which stays open while they are ticked. An option with the value "" means
+ * "all" and stands for nothing chosen: ticking it clears the others, and ticking any other unticks it.
+ */
+function KitMultiSelect({
+  label,
+  labelHidden,
+  hint,
+  values,
+  onChange,
+  options,
+  placeholder = "Select options",
+  disabled,
+  className,
+  triggerClassName,
+}: {
+  label: string;
+  labelHidden?: boolean;
+  hint?: string;
+  values: string[];
+  onChange: (values: string[]) => void;
+  options: Option[];
+  placeholder?: string;
+  disabled?: boolean;
+  className?: string;
+  triggerClassName?: string;
+}) {
+  const choices = choicesFor(options, "");
+  const hasAll = choices.value === NO_VALUE;
+  const chosen = values.length > 0 ? values : hasAll ? [NO_VALUE] : [];
+  const collection = createListCollection({
+    items: choices.items,
+    itemToValue: (o) => o.value,
+    itemToString: (o) => o.label,
+    isItemDisabled: (o) => Boolean(o.disabled),
+  });
+  const hintId = useId();
+  const strategy = useStrategy();
+  // The first chosen name the list has. One not in the list (yet), for example while it loads, still counts in "+N".
+  const first = chosen.map((v) => choices.items.find((o) => o.value === v)?.label).find((l) => l !== undefined);
+  const more = chosen.length - 1;
+  return (
+    <ChakraSelect.Root
+      unstyled
+      multiple
+      closeOnSelect={false}
+      collection={collection}
+      value={chosen}
+      onValueChange={(details) => {
+        const next = details.value;
+        // "All" was just ticked: it replaces everything else.
+        if (next.includes(NO_VALUE) && !chosen.includes(NO_VALUE)) return onChange([]);
+        onChange(next.filter((v) => v !== NO_VALUE));
+      }}
+      disabled={disabled}
+      positioning={{ placement: "bottom-start", flip: ["top-start"], gutter: 4, overflowPadding: 12, sameWidth: false, fitViewport: true, strategy }}
+      lazyMount
+      unmountOnExit
+      className={clsx("k-select", className)}
+    >
+      <ChakraSelect.Label className={clsx("k-label", labelHidden && "k-sr-only")}>{label}</ChakraSelect.Label>
+      <ChakraSelect.Trigger className={clsx("k-select-trigger", triggerClassName)} aria-describedby={hint ? hintId : undefined}>
+        <ChakraSelect.ValueText className="k-select-value k-select-values" placeholder={placeholder} data-placeholder={chosen.length === 0 ? "" : undefined}>
+          {chosen.length === 0 ? undefined : first === undefined ? (
+            // Choices that are not (yet) in the list show nothing rather than the placeholder.
+            <span />
+          ) : (
+            <>
+              <span className="k-select-first">{first}</span>
+              {more > 0 && (
+                <span className="k-select-more">
+                  <span aria-hidden>+{more}</span>
+                  <span className="k-sr-only"> and {more} more</span>
+                </span>
+              )}
+            </>
+          )}
+        </ChakraSelect.ValueText>
+        <ChakraSelect.Indicator className="k-select-chevron">
+          <ChevronDown size={16} strokeWidth={1.75} aria-hidden />
+        </ChakraSelect.Indicator>
+      </ChakraSelect.Trigger>
+      <Layer>
+        <ChakraSelect.Positioner className="k-select-positioner">
+          <ChakraSelect.Content className="k-select-content">
+            {collection.items.map((item) => (
+              <ChakraSelect.Item key={item.value} item={item} className="k-select-item k-select-item-multi">
+                {/* Every choice has a box, ticked or not, so it is plain that more than one can be chosen. */}
+                <span className="k-select-box" aria-hidden>
+                  <Check size={12} strokeWidth={2.5} />
+                </span>
+                <ChakraSelect.ItemText>{item.label}</ChakraSelect.ItemText>
+              </ChakraSelect.Item>
+            ))}
+          </ChakraSelect.Content>
+        </ChakraSelect.Positioner>
+      </Layer>
+      {hint && (
+        <span id={hintId} className="k-select-hint">
+          {hint}
+        </span>
+      )}
+    </ChakraSelect.Root>
+  );
+}
+
+/** Any number of choices from a list. `values` is empty when nothing (or the "" option, "all") is chosen. */
+export function MultiSelect({
+  label,
+  hint,
+  values,
+  onChange,
+  options,
+  placeholder,
+  disabled,
+  className,
+}: {
+  label: string;
+  hint?: string;
+  values: string[];
+  onChange: (values: string[]) => void;
+  options: Option[];
+  placeholder?: string;
+  disabled?: boolean;
+  className?: string;
+}) {
+  return (
+    <KitMultiSelect
+      label={label}
+      hint={hint}
+      placeholder={placeholder}
+      disabled={disabled}
+      values={values}
+      onChange={onChange}
+      options={options}
+      className={clsx("min-w-0", className)}
+    />
+  );
+}
+
+/** Any number of choices, shown as a pill that is only as wide as what is chosen. */
+export function ChipMultiSelect({
+  label,
+  values,
+  onChange,
+  options,
+  disabled,
+  className,
+}: {
+  label: string;
+  values: string[];
+  onChange: (values: string[]) => void;
+  options: Option[];
+  disabled?: boolean;
+  className?: string;
+}) {
+  return (
+    <KitMultiSelect
+      label={label}
+      labelHidden
+      placeholder={label}
+      disabled={disabled}
+      values={values}
+      onChange={onChange}
+      options={options}
+      className="shrink-0"
+      triggerClassName={clsx(
+        "h-8 min-h-8 w-auto justify-self-start gap-1.5 rounded-full border-line-strong bg-surface pr-2 pl-3 font-medium whitespace-nowrap text-ink-2 [&_svg]:size-3.5",
+        values.length > 0 && "border-brand bg-brand-soft text-brand",
+        className,
+      )}
+    />
+  );
+}
+
 /** One choice out of a few, all visible at once. The chosen one is raised and checked, like a radio button. */
 export function Segmented<T extends string>({
   label,

@@ -1,5 +1,6 @@
 import type { Announcement, Filters, MyBooking, Option, RoomDetails, SessionInfo, Task } from "../lib/api";
 import { addDays, indexToTime } from "../lib/time";
+import { idList } from "../../../src/ids.js";
 
 /**
  * The made-up world of practice mode: a few buildings, sixteen rooms, a week of availability, some bookings and
@@ -145,12 +146,14 @@ export const roomByName = (name: string) => DEMO_ROOMS.find((r) => r.name === na
 export const typeName = (room: DemoRoom) => TYPES.find((t) => t.id === KIND_TYPE[room.kind])!.name;
 export const buildingName = (room: DemoRoom) => DEMO_BUILDINGS.find((b) => b.id === room.building)!.name;
 
-/** Whether `room` passes the filters of a room search. A blank filter matches everything. */
+/** Whether `room` passes the filters of a room search. A blank filter matches everything; a list matches any of its IDs. */
 export function matches(room: DemoRoom, q: { building?: string; level?: string; type?: string; capacity?: string; equipment?: string }): boolean {
+  const buildings = idList(q.building);
+  const types = idList(q.type);
   return (
-    (!q.building || room.building === q.building) &&
+    (buildings.length === 0 || buildings.includes(room.building)) &&
     (!q.level || room.level === q.level) &&
-    (!q.type || KIND_TYPE[room.kind] === q.type) &&
+    (types.length === 0 || types.includes(KIND_TYPE[room.kind])) &&
     (!q.capacity || room.capacity >= Number(q.capacity)) &&
     (!q.equipment || room.equipment.includes(q.equipment))
   );
