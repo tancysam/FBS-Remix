@@ -764,6 +764,11 @@ export async function listMyBookings(client: FbsClient, search = ""): Promise<Re
     use_type: str(m["UseTypeName"]),
     fee: str(m["BookingFee"]),
     co_bookers: listOf(m["CoBookersList"]).map((c) => str(c["NameandEmail"])).filter(Boolean),
+    // Someone else's booking that you were added to as a co-booker. FBS's own list hides Edit and Cancel for these.
+    co_booker: m["IsCoBooker"] === true,
+    // On a booking made for oneself ("Self"), FBS names who made it here: you, or whoever added you as a co-booker.
+    // A booking made on someone's behalf names that person instead, so it is left blank.
+    booked_by: str(m["BookingForName"]) === "Self" ? str(m["BookingForNameValue"]).trim() : "",
   }));
 }
 
@@ -977,6 +982,15 @@ export async function getBookingRoom(client: FbsClient, bookingId: string): Prom
   const room = str((await editRecord(client, bookingId)).current["SpaceID"]);
   if (!room) throw new FbsApiError("FBS did not say which room this booking is in.");
   return room;
+}
+
+/**
+ * Who a booking's co-bookers are. My Bookings rows come with an empty co-booker list, but the edit record
+ * has it, as FBS's own edit and details pages show.
+ */
+export async function getBookingCoBookers(client: FbsClient, bookingId: string): Promise<string[]> {
+  const { current } = await editRecord(client, bookingId);
+  return listOf(current["CoBookersList"]).map((c) => str(c["NameandEmail"]).trim()).filter(Boolean);
 }
 
 export async function editBooking(client: FbsClient, input: EditBookingInput): Promise<Rec> {

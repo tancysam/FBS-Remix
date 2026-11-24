@@ -290,13 +290,17 @@ export function seedBookings(clock: DemoClock): DemoBooking[] {
       use_type: "Project Discussion",
       fee: (hours * r.rate).toFixed(2),
       co_bookers: coBookers,
+      co_booker: false,
+      booked_by: "DEMO USER",
     };
   };
   return [
-    make(1, 2, day(1), "14:00", "16:00", "CS201 project meeting", "Confirmed"),
+    make(1, 2, day(1), "14:00", "16:00", "CS201 project meeting", "Confirmed", ["Student 1 <student1@example.edu>"]),
     make(2, 14, day(2), "10:00", "12:00", "Thesis writing session", "Confirmed"),
     make(3, 7, day(-1), "15:00", "17:00", "Revision with friends", "Confirmed"),
     make(4, 5, day(-3), "11:00", "12:00", "Group call", "Cancelled"),
+    // Someone else's booking that added you as a co-booker: it shows who made it and has Edit and Cancel switched off.
+    { ...make(5, 2, day(3), "09:00", "11:00", "Marketing case prep", "Confirmed"), co_booker: true, booked_by: "STUDENT 4" },
   ];
 }
 

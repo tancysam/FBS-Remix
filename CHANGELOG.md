@@ -3,6 +3,21 @@
 Each release's notes are taken from its section here, so keep the heading as
 `## <version>`.
 
+## 0.2.1 - 2026-11-24
+
+- Daily limits no longer count bookings someone else made and added you to as
+  a co-booker. Only bookings you make use your hours.
+- On those bookings, Edit and Cancel in My bookings are switched off, as FBS
+  does not allow them either. Hover, focus or tap them to see who can.
+- Every booking in My bookings has a people chip below the room name: it
+  shows who made the booking, you or the person who added you. Hover, click or
+  tap it to open a list of everyone on it. Mouse-opened panels close when you
+  leave the chip and panel, even if the chip still has focus. Switching between
+  chips no longer dismisses the popover you are hovering over.
+  Your upcoming bookings include their co-bookers. FBS leaves co-bookers out of
+  its list, so each booking is looked up on its own, one at a time. Failed
+  co-booker lookups show an error and a Retry button.
+
 ## 0.2.0 - 2026-11-23
 
 - Facility type and Building now take more than one choice: tick as many as you

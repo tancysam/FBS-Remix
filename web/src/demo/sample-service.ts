@@ -199,6 +199,11 @@ export function createDemoService(options: DemoOptions = {}) {
       return reply(() => need(text(bookingId)).space_id);
     },
 
+    /** The co-bookers of one booking. The booking rows already carry them here. */
+    async bookingCoBookers(bookingId: string, _priority?: unknown) {
+      return reply(() => [...need(text(bookingId)).co_bookers]);
+    },
+
     async roomDetails(id: string, _signal?: AbortSignal) {
       return reply(() => {
         const found = roomById(id);
@@ -308,6 +313,8 @@ export function createDemoService(options: DemoOptions = {}) {
           use_type: useType.name,
           fee: line.fee,
           co_bookers: line.co_bookers,
+          co_booker: false,
+          booked_by: "DEMO USER",
         };
         bookings = [...bookings, created];
         made.add(created.booking_id);

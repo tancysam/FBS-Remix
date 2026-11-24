@@ -35,7 +35,8 @@ export function roomType(name: string): (typeof LIMITED_TYPES)[number] | undefin
   return LIMITED_TYPES.find((t) => t.name.test(name.trim()));
 }
 
-const counts = (b: MyBooking) => !/cancel|withdraw|reject/i.test(b.status) && b.start !== "" && b.end !== "";
+/** Only your own live bookings use your allowance: not cancelled ones, and not someone else's you co-booked. */
+const counts = (b: MyBooking) => !b.co_booker && !/cancel|withdraw|reject/i.test(b.status) && b.start !== "" && b.end !== "";
 
 export interface RoomDay {
   roomId: string;

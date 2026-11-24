@@ -22,6 +22,7 @@ import {
   Toast as ChakraToast,
   Toaster,
   type ToasterProps,
+  Tooltip as ChakraTooltip,
   useDatePickerContext,
 } from "@chakra-ui/react";
 import clsx from "clsx";
@@ -98,6 +99,96 @@ export function Button({ variant = "secondary", size = "md", busy, icon, classNa
         {children}
       </span>
     </ChakraButton>
+  );
+}
+
+/**
+ * A button that cannot be used here, which still says why. It looks switched off but stays in the tab order:
+ * hovering or focusing it shows the reason, and so does a tap, since a touch screen has no hover. Screen
+ * readers hear it as unavailable, followed by the reason.
+ */
+export function LockedButton({
+  reason,
+  icon,
+  size = "md",
+  className,
+  children,
+}: {
+  reason: string;
+  icon?: ReactNode;
+  size?: "sm" | "md" | "lg";
+  className?: string;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  // Opened by a tap or click: stays until the next press elsewhere, as leaving the button means nothing on touch.
+  const [pinned, setPinned] = useState(false);
+  const ref = useRef<HTMLButtonElement>(null);
+  const reasonId = useId();
+  const strategy = useStrategy();
+  useEffect(() => {
+    if (!pinned) return;
+    const doc = ref.current?.ownerDocument ?? document;
+    const release = (event: Event) => {
+      if (event instanceof KeyboardEvent && event.key !== "Escape") return;
+      if (event.type === "pointerdown" && ref.current?.contains(event.target as Node)) return;
+      setPinned(false);
+      setOpen(false);
+    };
+    doc.addEventListener("pointerdown", release, true);
+    doc.addEventListener("keydown", release, true);
+    return () => {
+      doc.removeEventListener("pointerdown", release, true);
+      doc.removeEventListener("keydown", release, true);
+    };
+  }, [pinned]);
+  return (
+    <ChakraTooltip.Root
+      open={open}
+      onOpenChange={(details) => {
+        if (!details.open && pinned) return;
+        setOpen(details.open);
+      }}
+      openDelay={150}
+      closeDelay={80}
+      closeOnClick={false}
+      closeOnPointerDown={false}
+      positioning={{ placement: "top-end", flip: ["bottom-end"], gutter: 8, overflowPadding: 10, strategy }}
+      lazyMount
+      unmountOnExit
+    >
+      <ChakraTooltip.Trigger asChild>
+        <button
+          ref={ref}
+          type="button"
+          aria-disabled="true"
+          aria-describedby={reasonId}
+          onClick={() => {
+            setPinned(true);
+            setOpen(true);
+          }}
+          className={clsx("k-btn", "k-btn-locked", size !== "md" && `k-btn-${size}`, "shrink-0", className)}
+        >
+          <span className="k-btn-label">
+            {icon}
+            {children}
+          </span>
+        </button>
+      </ChakraTooltip.Trigger>
+      <span id={reasonId} className="sr-only">
+        {reason}
+      </span>
+      <Layer>
+        <ChakraTooltip.Positioner className="k-positioner">
+          <ChakraTooltip.Content className="k-tip" aria-hidden>
+            <ChakraTooltip.Arrow className="k-tip-arrow">
+              <ChakraTooltip.ArrowTip />
+            </ChakraTooltip.Arrow>
+            {reason}
+          </ChakraTooltip.Content>
+        </ChakraTooltip.Positioner>
+      </Layer>
+    </ChakraTooltip.Root>
   );
 }
 
@@ -882,6 +973,9 @@ export function DateButton({
   );
 }
 
+// Identify actual popover ancestry even when content is portalled.
+const PopoverParentContext = createContext("");
+
 /**
  * A panel that opens from a button. `trigger` is the button, given as an element so it keeps its own
  * label and styles; `children` gets a function that closes the panel, for links inside it.
@@ -891,30 +985,79 @@ export function Popover({
   children,
   align = "end",
   className,
+  openOnHover = false,
 }: {
   trigger: ReactNode;
   children: (close: () => void) => ReactNode;
   align?: "start" | "center" | "end";
   className?: string;
+  /** Also open with a mouse; click, touch and keyboard keep their usual behaviour. */
+  openOnHover?: boolean;
 }) {
+  const parentPopover = useContext(PopoverParentContext);
+  const popoverId = useId();
   const [open, setOpen] = useState(false);
+  const [hoverOpened, setHoverOpened] = useState(false);
+  const closeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const clearCloseTimer = () => {
+    clearTimeout(closeTimer.current);
+    closeTimer.current = undefined;
+  };
+  useEffect(() => () => clearTimeout(closeTimer.current), []);
+  const hoverProps = openOnHover ? {
+    onPointerEnter: (event: React.PointerEvent<HTMLElement>) => {
+      if (event.pointerType !== "mouse") return;
+      clearCloseTimer();
+      if (!open) {
+        setHoverOpened(true);
+        setOpen(true);
+      }
+    },
+    onPointerLeave: (event: React.PointerEvent<HTMLElement>) => {
+      if (event.pointerType !== "mouse") return;
+      // Focus can remain on a previously clicked chip. It must not pin a mouse
+      // popover open. Allow time to cross the gap into the panel instead.
+      clearCloseTimer();
+      closeTimer.current = setTimeout(() => {
+        setHoverOpened(true);
+        setOpen(false);
+      }, 150);
+    },
+  } : {};
   const strategy = useStrategy();
   return (
-    <ChakraPopover.Root
-      unstyled
-      open={open}
-      onOpenChange={(details) => setOpen(details.open)}
-      positioning={{ placement: align === "center" ? "bottom" : `bottom-${align}`, flip: [align === "center" ? "top" : `top-${align}`], gutter: 6, overflowPadding: 10, strategy }}
-      lazyMount
-      unmountOnExit
-    >
-      <ChakraPopover.Trigger asChild>{trigger}</ChakraPopover.Trigger>
-      <Layer>
-        <ChakraPopover.Positioner className="k-positioner">
-          <ChakraPopover.Content className={clsx("k-pop", className)}>{children(() => setOpen(false))}</ChakraPopover.Content>
-        </ChakraPopover.Positioner>
-      </Layer>
-    </ChakraPopover.Root>
+    <PopoverParentContext.Provider value={popoverId}>
+      <ChakraPopover.Root
+        unstyled
+        open={open}
+        autoFocus={!hoverOpened}
+        restoreFocus={!hoverOpened}
+        onRequestDismiss={(event) => {
+          const closing = event.detail.targetLayer;
+          // Zag treats later layers as nested. Adjacent hover cards briefly
+          // overlap during their close delay, but are not parent and child.
+          if (openOnHover && closing?.dataset.hoverPopover === "true" &&
+              closing.dataset.popoverParent === parentPopover) {
+            event.preventDefault();
+          }
+        }}
+        onOpenChange={(details) => {
+          clearCloseTimer();
+          setHoverOpened(false);
+          setOpen(details.open);
+        }}
+        positioning={{ placement: align === "center" ? "bottom" : `bottom-${align}`, flip: [align === "center" ? "top" : `top-${align}`], gutter: 6, overflowPadding: 10, strategy }}
+        lazyMount
+        unmountOnExit
+      >
+        <ChakraPopover.Trigger asChild {...hoverProps}>{trigger}</ChakraPopover.Trigger>
+        <Layer>
+          <ChakraPopover.Positioner className="k-positioner">
+            <ChakraPopover.Content data-hover-popover={openOnHover || undefined} data-popover-parent={parentPopover} {...hoverProps} className={clsx("k-pop", className)}>{children(() => setOpen(false))}</ChakraPopover.Content>
+          </ChakraPopover.Positioner>
+        </Layer>
+      </ChakraPopover.Root>
+    </PopoverParentContext.Provider>
   );
 }
 

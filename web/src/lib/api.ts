@@ -128,6 +128,10 @@ export interface MyBooking {
   use_type: string;
   fee: string;
   co_bookers: string[];
+  /** Someone else's booking that you were added to as a co-booker. It does not use your daily limits. */
+  co_booker: boolean;
+  /** Who made the booking, as FBS names them ("TAN, ALEX"), when FBS says. */
+  booked_by: string;
 }
 
 export interface CoBooker {
@@ -282,6 +286,7 @@ export const api = {
   schedule: (date: string, ids: string[], fresh = false, priority?: Priority | (() => Priority), signal?: AbortSignal) =>
     run<ScheduleReply>(() => service.schedule(date, ids, fresh, priority, signal)),
   bookingRoom: (bookingId: string, priority?: Priority) => run<string>(() => service.bookingRoom(bookingId, priority)),
+  bookingCoBookers: (bookingId: string, priority?: Priority) => run<string[]>(() => service.bookingCoBookers(bookingId, priority)),
   coBookers: (q: { spaceId: string; date: string; start: string; end: string; search: string; useType?: string }) =>
     run<{ required: number; matches: CoBooker[] }>(() => service.coBookers(q)),
   /** Dry run unless `confirm` is true. */
@@ -310,6 +315,8 @@ export const keys = {
   /** The day of a booking's room, for moving it. Starts with "schedule" so it refreshes with the rest. */
   bookingDay: (bookingId: string, date: string) => ["schedule", "booking", bookingId, date] as const,
   bookings: (search = "") => ["bookings", search] as const,
+  /** Starts with "bookings" so it refreshes with them after any change. */
+  bookingCoBookers: (bookingId: string) => ["bookings", "co-bookers", bookingId] as const,
   /** The dry run of a cancel: the bookings as FBS has them and each one's fee. Not under "bookings", so the refresh
    * after the cancel does not run it again on bookings that are gone. */
   cancelPreview: (ids: string[]) => ["cancel-preview", ids.join(",")] as const,
