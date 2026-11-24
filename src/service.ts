@@ -9,6 +9,7 @@ import {
   createBooking,
   editBooking,
   getAnnouncements,
+  getBookingCoBookers,
   getBookingRoom,
   getCredits,
   getFacilityDetails,
@@ -425,6 +426,15 @@ export function createService(client: FbsClient, store?: ListStore) {
       const value = await read(() => getBookingRoom(client, id), priority);
       bookingRooms.set(id, value);
       return value;
+    },
+
+    /**
+     * Who a booking's co-bookers are, for one of your own bookings in My bookings. Not cached here: an edit can
+     * change them, and the board's query is refreshed with the bookings.
+     */
+    async bookingCoBookers(bookingId: string, priority: Priority = "bulk"): Promise<string[]> {
+      const id = need(bookingId, "Booking");
+      return read(() => getBookingCoBookers(client, id), priority);
     },
 
     async schedule(date: string, roomIds: string[], fresh = false, priority: Priority | (() => Priority) = "normal", signal?: AbortSignal) {

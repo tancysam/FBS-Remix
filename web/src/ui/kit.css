@@ -184,6 +184,16 @@
   opacity: 1;
   color: var(--ink-3);
 }
+/* LockedButton: drawn like a disabled outlined button, but it stays focusable so it can say why it is off. */
+.k-btn-locked {
+  color: var(--ink-3);
+  background: var(--surface-2);
+  border-color: var(--line-strong);
+  cursor: not-allowed;
+}
+.k-btn-locked svg {
+  opacity: 0.75;
+}
 @media (hover: hover) and (pointer: fine) {
   .k-btn-primary:hover:not(:disabled),
   .k-btn-brand:hover:not(:disabled) {
@@ -686,6 +696,31 @@
   to {
     opacity: 0;
     transform: translate(calc(var(--pop-x) * 0.5), calc(var(--pop-y) * 0.5)) scale(0.98);
+  }
+}
+
+/* Tooltip: a short dark note beside a control, such as why a LockedButton is off. It only fades. */
+.k-tip {
+  --arrow-size: 8px;
+  --arrow-background: var(--ink);
+  max-width: min(16rem, calc(100vw - 20px));
+  padding: 0.5rem 0.625rem;
+  border-radius: var(--radius-inner);
+  background: var(--ink);
+  color: var(--bg);
+  font-size: 12.5px;
+  line-height: 1.4;
+  box-shadow: var(--shadow-floating);
+}
+.k-tip[data-state="open"] {
+  animation: k-pop-fade-in 120ms var(--ease-out) both;
+}
+.k-tip[data-state="closed"] {
+  animation: k-tip-out 80ms var(--ease-out) both;
+}
+@keyframes k-tip-out {
+  to {
+    opacity: 0;
   }
 }
 
@@ -1546,7 +1581,7 @@
 }
 
 /* Nothing eases in after a key press. */
-[data-input="keys"] :is(.k-pop, .k-select-content, .k-backdrop, .k-dialog, .k-toast, .k-cal-month, .k-cal-title, .k-message, .k-search-clear, .k-select-indicator) {
+[data-input="keys"] :is(.k-pop, .k-tip, .k-select-content, .k-backdrop, .k-dialog, .k-toast, .k-cal-month, .k-cal-title, .k-message, .k-search-clear, .k-select-indicator) {
   animation: none !important;
   transition: none !important;
 }

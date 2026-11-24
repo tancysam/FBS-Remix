@@ -143,7 +143,11 @@ also shows a short message the first time it appears.
 ### My bookings
 
 Upcoming, past and cancelled bookings, with search. Cancel or edit a booking
-from here. Each change shows a review step before anything is sent.
+from here. Each change shows a review step before anything is sent. Each card's
+people chip sits below the room name. Hover, click or tap it to see who made the booking and,
+for your upcoming ones, its co-bookers. A booking someone else made and added you to as a co-booker is
+listed too, but its Edit and Cancel are switched off: only they can change it.
+If co-bookers cannot be loaded, the people popover explains this and offers Retry.
 
 ### Requests
 
@@ -159,7 +163,8 @@ original site. Choose **Demo** in this panel to open the practice board in a
 new tab.
 
 Each room type has its own daily allowance, and bookings add up across every
-room of that type. FBS does not send these limits, so the extension keeps a
+room of that type. Only bookings you make count: one you were added to as a
+co-booker uses the allowance of whoever booked it. FBS does not send these limits, so the extension keeps a
 fixed table, found in November 2026:
 
 | Room type | Per day |

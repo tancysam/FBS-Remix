@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { FbsApiError, FbsClient, SessionError } from "../src/client.js";
-import { cancelBookings, createBooking, editBooking, getBookingRoom, getFilters, getSchedule, listTasks, respondToTask, resolveOption, searchFacilities } from "../src/fbs.js";
+import { cancelBookings, createBooking, editBooking, getBookingCoBookers, getBookingRoom, getFilters, getSchedule, listMyBookings, listTasks, respondToTask, resolveOption, searchFacilities } from "../src/fbs.js";
 import { createService } from "../src/service.js";
 import {
   CANCEL, CREATE, CREDITS, DATE, EDIT, GET_USERNAME, GRID, LOGIN_SSO, SCHEDULE, TASK,
@@ -133,6 +133,18 @@ for (const [endpoint, response, invoke] of [
     }
   });
 }
+
+test("a booking's co-bookers come from FBS's edit record, as My Bookings rows leave them out", async () => {
+  const withBob = { ...editModel, CoBookersList: { List: [{ UserID: "9", NameandEmail: "TAN, BOB", BookingCredits: "0.0", IsSelected: false }] } };
+  const { client, count } = writeSite({
+    [EDIT + "DataActionFetchSpaceBookingValues"]: () => ({ EditResponseOut: ok({ CalendarProcessModels: { List: [withBob] } }) }),
+  });
+  assert.deepEqual(await getBookingCoBookers(client, "SB1"), ["TAN, BOB"]);
+  assert.deepEqual(await createService(client).bookingCoBookers("SB1"), ["TAN, BOB"]);
+  assert.equal(count(EDIT + "DataActionFetchSpaceBookingValues"), 2);
+  assert.equal(count(EDIT + "ActionMyBookingsUpdateCS"), 0);
+  assert.deepEqual(await getBookingCoBookers(writeSite().client, "SB1"), []);
+});
 
 test("a booking's room comes from FBS's edit record, once per booking", async () => {
   const { client, count } = writeSite();
@@ -773,6 +785,26 @@ test("a cancel whose check afterwards fails is unchecked, not an error, and is n
   assert.equal(reply["verified"], false);
   assert.match(String(reply["note"]), /could not be checked/);
   assert.equal(site.count(CANCEL), 1);
+});
+
+test("My bookings says which bookings you only co-booked, and who made them", async () => {
+  // Shaped like FBS's reply in Nov 2026: CoBookersList comes back empty, and on a "Self" booking
+  // BookingForNameValue is whoever made it.
+  const row = { SpaceBookingID: "SB1", SpaceName: "SOE/SCIS2 GSR 3-12", DateText: "2026-12-02 00:00", StartTime: "10:30", EndTime: "13:30",
+    Status: "Confirmed", BookingFor: "0", BookingForName: "Self", BookingForID: "", CoBookersList: { List: [] } };
+  const site = fakeSite({
+    [SEARCH_BOOKINGS]: () => ({ MyBookingsSearchResponseCS: ok({ CalendarProcessModels: { List: [
+      { ...row, BookingForNameValue: "TAN, ALEX", IsCoBooker: true },
+      { ...row, SpaceBookingID: "SB2", BookingForNameValue: "LEE, SAM", IsCoBooker: false },
+      { ...row, SpaceBookingID: "SB3", BookingForName: "Others", BookingForNameValue: "LIM, PAT", IsCoBooker: false },
+    ] } }) }),
+  });
+  const out = await listMyBookings(site.client);
+  assert.deepEqual(out.map((b) => [b["booking_id"], b["co_booker"], b["booked_by"]]), [
+    ["SB1", true, "TAN, ALEX"],
+    ["SB2", false, "LEE, SAM"],
+    ["SB3", false, ""],
+  ]);
 });
 
 test("invalid booking times fail before any network call", async () => {

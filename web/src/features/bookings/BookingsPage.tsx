@@ -92,7 +92,12 @@ export function BookingsPage() {
     }
     return m;
   }, [past, cancelled]);
-  const selectable = useMemo(() => new Set([...upcoming.values()].flat().map((b) => b.booking_id)), [upcoming]);
+  // Someone else's booking you co-booked is theirs to change: FBS's own list hides Edit and Cancel for it too.
+  const selectable = useMemo(
+    () => new Set([...upcoming.values()].flat().filter((b) => !b.co_booker).map((b) => b.booking_id)),
+    [upcoming],
+  );
+  const upcomingIds = useMemo(() => new Set([...upcoming.values()].flat().map((b) => b.booking_id)), [upcoming]);
   const chosen = [...selected].filter((id) => selectable.has(id));
 
   const toggle = (id: string, on: boolean) =>
@@ -117,10 +122,14 @@ export function BookingsPage() {
   const cardProps = (b: MyBooking) => ({
     booking: b,
     selectable: selectable.has(b.booking_id),
+    loadCoBookers: selectable.has(b.booking_id),
+    selectLocked: b.co_booker && upcomingIds.has(b.booking_id),
     selected: selected.has(b.booking_id),
     onSelect: toggle,
-    onCancel: (x: MyBooking) => setDialog({ kind: "cancel", ids: [x.booking_id] }),
-    onEdit: (x: MyBooking) => setDialog({ kind: "edit", booking: x }),
+    ...(!b.co_booker && {
+      onCancel: (x: MyBooking) => setDialog({ kind: "cancel", ids: [x.booking_id] }),
+      onEdit: (x: MyBooking) => setDialog({ kind: "edit", booking: x }),
+    }),
   });
 
   return (

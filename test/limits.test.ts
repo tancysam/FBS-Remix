@@ -5,7 +5,7 @@ import { allowedRun, remainingSlots, anyReached, bookedByRoomDay, limitsOn, room
 
 const booking = (b: Partial<MyBooking>): MyBooking => ({
   booking_id: "1", space_id: "SP1", booking_for_id: "", reference: "", facility: "LKCSB GSR 2-1", date: "2026-11-30",
-  start: "10:00", end: "11:00", status: "Confirmed", purpose: "", use_type: "", fee: "0", co_bookers: [], ...b,
+  start: "10:00", end: "11:00", status: "Confirmed", purpose: "", use_type: "", fee: "0", co_bookers: [], co_booker: false, booked_by: "", ...b,
 });
 
 test("a room's type and limit come from its name", () => {
@@ -21,6 +21,15 @@ test("a room's type and limit come from its name", () => {
   assert.equal(slots("SOE/SCIS2 Seminar Room 4-1"), 8);
   assert.equal(slots("SMUC Active Learning Classroom 3-2"), 8);
   assert.equal(slots("Admin Badminton Court-1"), undefined);
+});
+
+test("someone else's booking you co-booked does not use your daily limits", () => {
+  const out = bookedByRoomDay(
+    [booking({ start: "10:00", end: "11:00" }), booking({ booking_id: "2", start: "14:00", end: "17:00", co_booker: true })],
+    "2026-11-21",
+  );
+  assert.deepEqual(out, [{ roomId: "SP1", room: "LKCSB GSR 2-1", date: "2026-11-30", booked: 2, count: 1, pending: false }]);
+  assert.equal(remainingSlots([booking({ start: "10:00", end: "14:00", co_booker: true })], "LKCSB GSR 2-1", "2026-11-30"), 8);
 });
 
 test("bookings are added up by room and day, skipping past days and cancelled ones, and pending is kept", () => {
