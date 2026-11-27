@@ -3,7 +3,7 @@
 Each release's notes are taken from its section here, so keep the heading as
 `## <version>`.
 
-## 0.2.2
+## 0.2.2 - 2026-11-28
 
 - Recent purposes and co-bookers are remembered again, for your account only.
 - Co-booker search finds words in any order, with or without commas. People
