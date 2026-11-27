@@ -49,10 +49,18 @@ export interface GridProps {
   focusId?: string;
   /** Phone layout: a narrow room column, wider slots to tap, and no free-room bars in the header. */
   compact?: boolean;
+  /**
+   * Pixels of the board's right side under a drawer. The board scrolls that much further, so its last hours can be
+   * brought out from under it, and its "later" button stops beside the drawer. The slots keep their width.
+   */
+  endInset?: number;
 }
 
 /** Where the board opens when nothing else says where to look: 08:00, when most people start booking. */
 export const DAY_START = 16;
+
+/** Below this board width, in pixels, the room column is the narrow one: names split over two lines, no pill. */
+const NARROW_BOARD = 640;
 
 /** Half hours that fill the width of the board when it is not on "Whole day". */
 const SHOWN_SLOTS = 24;
@@ -256,12 +264,15 @@ const Row = memo(function Row({
   favourite,
   focused,
   compact,
+  narrow,
   cw,
   onToggleFavourite,
   onOpenRoom,
   onRetry,
 }: {
   compact?: boolean;
+  /** The room column is the narrow one, decided by the board's own width rather than the window's. */
+  narrow: boolean;
   /** Width of a half hour in pixels. */
   cw: number;
   row: RowData;
@@ -287,7 +298,7 @@ const Row = memo(function Row({
   const firstFit = row.fits[0];
   const room = { id: row.id, name: row.name };
   // In the narrow column the building ("LKCSB") goes under the room ("GSR 2-1"), so neither is cut short.
-  const cut = compact ? row.name.indexOf(" ") : -1;
+  const cut = narrow ? row.name.indexOf(" ") : -1;
 
   return (
     <div role="row" data-room={row.id} className={clsx("flex border-b border-line", compact ? "min-h-12" : "min-h-10", focused && "bg-brand-soft")}>
@@ -335,8 +346,8 @@ const Row = memo(function Row({
           <span
             className={clsx(
               // The narrow column has room for the star and the name only.
-              "hidden shrink-0 rounded-full px-1.5 py-0.5 text-[11px] font-semibold",
-              !compact && "sm:block",
+              "shrink-0 rounded-full px-1.5 py-0.5 text-[11px] font-semibold",
+              narrow && "hidden",
               firstFit !== undefined ? "border border-line-strong bg-free text-free-ink" : "bg-surface-2 text-ink-3",
             )}
             title={firstFit !== undefined ? `Earliest ${durationLabel(need.slots)} slot starts at ${indexToTime(firstFit)}` : `No ${durationLabel(need.slots)} slot in this time range`}
@@ -433,7 +444,11 @@ export function Tip({ host }: { host: React.RefObject<HTMLDivElement | null> }) 
  * off screen, a "Now" button in the corner brings it back, with an arrow pointing towards it. Each part reads the scroll
  * position itself and updates only when an edge or the side of now changes, so scrolling never re-renders the board.
  */
-export function TimeNav({ part, node, first, last, cw, now }: { part: "start" | "end"; node: HTMLElement | null; first: number; last: number; cw: number; now?: number }) {
+export function TimeNav({ part, node, first, last, cw, now, inset = 0 }: {
+  part: "start" | "end"; node: HTMLElement | null; first: number; last: number; cw: number; now?: number;
+  /** Pixels on the right under a drawer (Grid's `endInset`): the hours there do not count as on screen. */
+  inset?: number;
+}) {
   const [edges, setEdges] = useState({ start: true, end: true, side: 0 });
   const nowButton = useRef<HTMLButtonElement>(null);
   const earlier = useRef<HTMLButtonElement>(null);
@@ -446,7 +461,8 @@ export function TimeNav({ part, node, first, last, cw, now }: { part: "start" | 
       const view = gridView(node, first);
       const start = node.scrollLeft <= 1;
       const end = node.scrollLeft + node.clientWidth >= node.scrollWidth - 1;
-      const side = shown === undefined ? 0 : shown < view.first + 0.25 ? -1 : shown > view.first + view.size - 0.25 ? 1 : 0;
+      const size = Math.max(1, view.size - inset / view.cw);
+      const side = shown === undefined ? 0 : shown < view.first + 0.25 ? -1 : shown > view.first + size - 0.25 ? 1 : 0;
       // The Now button goes once now is in view; keep keyboard focus in the row instead of dropping it to the page.
       if (side === 0 && nowButton.current && nowButton.current === document.activeElement && !start) earlier.current?.focus({ preventScroll: true });
       setEdges((e) => (e.start === start && e.end === end && e.side === side ? e : { start, end, side }));
@@ -461,7 +477,7 @@ export function TimeNav({ part, node, first, last, cw, now }: { part: "start" | 
       node.removeEventListener("scroll", queue);
       observer.disconnect();
     };
-  }, [node, first, shown, cw]);
+  }, [node, first, shown, cw, inset]);
 
   const shift = (slots: number) => node && scrollGridTo(node, first, Math.round(gridView(node, first).first) + slots);
 
@@ -527,13 +543,21 @@ export function Grid(props: GridProps) {
   }, [plan]);
   /** Width of a half hour in pixels, kept in step with the `--cw` that the layout effect below sets. */
   const [cw, setCw] = useState(0);
+  /**
+   * Whether the room column is the narrow one. It follows the board's width, not the window's, so a board squeezed
+   * by the booking panel on a wide window still splits names and drops the earliest-time pill instead of cutting
+   * the names short.
+   */
+  const [narrow, setNarrow] = useState(!!compact);
 
   // Size the slot columns so the hours shown fill the width where they can.
   useLayoutEffect(() => {
     const node = host.current;
     if (!node) return;
     const fit = () => {
-      const nw = compact ? 104 : node.clientWidth < 640 ? 132 : 236;
+      const narrow = !!compact || node.clientWidth < NARROW_BOARD;
+      const nw = compact ? 104 : narrow ? 132 : 236;
+      setNarrow(narrow);
       const cw = slotWidth(node.clientWidth - nw, cols, windowed, !!compact);
       // Keep the same hour at the left edge when the width changes, such as when the booking panel opens.
       const before = parseFloat(node.style.getPropertyValue("--cw")) || 0;
@@ -782,6 +806,8 @@ export function Grid(props: GridProps) {
       aria-label={`Availability on ${date}. Arrow keys move between slots, Enter selects, Shift and arrows change the length.`}
       aria-rowcount={rows.length}
       className="scroll-thin relative min-h-36 flex-1 overflow-auto overscroll-x-contain bg-surface scroll-pl-[var(--nw)] select-none"
+      // Padding, not a spacer: `clientWidth` includes it, so the slots are not resized, and sticky parts keep clear.
+      style={props.endInset ? { paddingRight: props.endInset, scrollPaddingRight: props.endInset } : undefined}
       onPointerDown={onPointerDown}
       onClick={onClick}
       onKeyDown={onKeyDown}
@@ -791,10 +817,10 @@ export function Grid(props: GridProps) {
       <div className="relative w-max min-w-full">
         <div role="row" className="sticky top-0 z-20 flex border-b border-line-strong bg-surface">
           <div className="sticky left-0 z-10 shrink-0 border-r border-line bg-surface" style={{ width: "var(--nw)" }}>
-            <TimeNav part="start" node={hostNode} first={first} last={last} cw={cw} now={date === clock.today ? clock.minutes / 30 : undefined} />
+            <TimeNav part="start" node={hostNode} first={first} last={last} cw={cw} now={date === clock.today ? clock.minutes / 30 : undefined} inset={props.endInset} />
           </div>
           <TimeRuler first={first} last={last} cw={cw} node={hostNode} need={need} />
-          <TimeNav part="end" node={hostNode} first={first} last={last} cw={cw} />
+          <TimeNav part="end" node={hostNode} first={first} last={last} cw={cw} inset={props.endInset} />
         </div>
 
         {sections.map((section) => (
@@ -840,6 +866,7 @@ export function Grid(props: GridProps) {
                   favourite={props.isFavourite(row.id)}
                   focused={focusId === row.id}
                   compact={compact}
+                  narrow={narrow}
                   cw={cw}
                   onToggleFavourite={props.onToggleFavourite}
                   onOpenRoom={props.onOpenRoom}

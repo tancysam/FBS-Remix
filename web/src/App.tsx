@@ -237,6 +237,7 @@ function Shell({ info, session, body }: { info?: SessionInfo; session: { data?: 
       <div id="main" className="flex min-h-0 flex-1 flex-col overflow-y-auto">
         <BookingRecentsProvider
           key={info?.signedIn ? info.username : undefined}
+          account={info?.signedIn ? info.username : undefined}
           enabled={session.data?.signedIn === true && Boolean(session.data.username) && !session.isError && !session.isFetching}
         >
           {body}

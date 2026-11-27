@@ -3,7 +3,7 @@ import { CalendarDays, ChevronRight, Search, Star } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 import { idList, type Option } from "../../lib/api";
 import { useVisit } from "../../lib/store";
-import { addDays, dayNumber, diffDays, durationLabel, friendlyDate, indexToTime, weekdayShort } from "../../lib/time";
+import { addDays, dayNumber, diffDays, durationLabel, friendlyDate, friendlyDateInText, indexToTime, weekdayShort } from "../../lib/time";
 import { Button, Chip, ChipSelect, DateButton, Notice, Segmented, Select, Spinner } from "../../ui/kit";
 import { Loading } from "../../ui/Loading";
 import { FilterBar, useFilterLists } from "./Filters";
@@ -181,7 +181,7 @@ export function QuickBook({
   const length = durationLabel(need.slots);
   const dayText = today ? "today" : diffDays(date, clock.today) === 1 ? "tomorrow" : `on ${friendlyDate(date, clock.today)}`;
   const whenText = [from !== undefined && `from ${indexToTime(from)}`, dayText].filter(Boolean).join(" ");
-  const nextDay = friendlyDate(addDays(date, 1), clock.today).toLowerCase();
+  const nextDay = friendlyDateInText(addDays(date, 1), clock.today);
 
   const typeNames = namesOf(filters?.facilityTypes, draft["type"], "facility type", "facility types");
   const buildingNames = namesOf(filters?.buildings, draft["building"], "building", "buildings");

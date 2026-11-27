@@ -1,14 +1,16 @@
 import { useMutation, useQueries, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import { ArrowLeft, Check, CircleAlert, CircleCheck, Coins, Users, X } from "lucide-react";
+import { ArrowLeft, Check, CircleAlert, CircleCheck, Coins, Users } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError, type BookingDraft, type BookingReply, type CoBooker } from "../../lib/api";
 import { credits as creditText } from "../../lib/format";
 import { useDebounced, useRefreshAfterChange, useSession } from "../../lib/hooks";
+import type { PanelMode } from "../../lib/layout";
 import { linkFor } from "../../lib/route";
 import { useStored } from "../../lib/store";
+import { PanelShell } from "./PanelShell";
 import { durationLabel, friendlyDate, indexToTime, longDate } from "../../lib/time";
-import { Button, IconButton, Input, Notice, Select } from "../../ui/kit";
+import { Button, Input, Notice, Select } from "../../ui/kit";
 import type { Leg } from "../board/model";
 import { Row } from "./BookingPanel";
 import { useBookingRecents } from "./BookingRecents";
@@ -37,6 +39,8 @@ export interface PlanPanelProps {
   onClose: () => void;
   /** Look for another room for a leg that could not be booked. */
   onFindRoom: (leg: Leg) => void;
+  /** Where the panel sits (lib/layout.ts). */
+  mode: PanelMode;
 }
 
 /**
@@ -45,7 +49,7 @@ export interface PlanPanelProps {
  * run of every room, and after one confirm they are sent one at a time. If one
  * is refused the rest are not sent, and the panel says exactly what was booked.
  */
-export function PlanPanel({ legs, date, today, onBooked, onClose, onFindRoom }: PlanPanelProps) {
+export function PlanPanel({ legs, date, today, onBooked, onClose, onFindRoom, mode }: PlanPanelProps) {
   const client = useQueryClient();
   const refresh = useRefreshAfterChange();
   const session = useSession();
@@ -208,13 +212,13 @@ export function PlanPanel({ legs, date, today, onBooked, onClose, onFindRoom }: 
               ? waiting ? "Sent for approval" : `Booked, ${legs.length} rooms`
               : unsureLeg ? "FBS did not confirm every room" : `Booked ${bookedCount} of ${legs.length} rooms`}
           </h3>
-          <p className="text-[13px]">
-            {all
-              ? `You have ${indexToTime(first.from)} to ${indexToTime(last.to)} covered. Each room is a separate booking in FBS.`
-              : unsureLeg
+          {!all && (
+            <p className="text-[13px]">
+              {unsureLeg
                 ? `FBS may or may not have booked ${unsureLeg.roomName}, ${legTime(unsureLeg)}. Check My bookings before booking that time again.`
                 : `${indexToTime(stopped[0]!.from)} to ${indexToTime(last.to)} is not booked. What was booked stays yours.`}
-          </p>
+            </p>
+          )}
         </div>
         <ol className="flex flex-col gap-2" aria-label="What happened to each room">
           {legs.map((leg, i) => {
@@ -343,30 +347,21 @@ export function PlanPanel({ legs, date, today, onBooked, onClose, onFindRoom }: 
   }
 
   return (
-    <aside
-      aria-label="Booking across rooms"
-      onKeyDown={(e) => e.key === "Escape" && onClose()}
-      className={clsx(
-        "sheet z-40 flex flex-col border-line bg-surface",
-        "fixed inset-x-0 bottom-0 max-h-[88dvh] rounded-t-surface border-t pb-[env(safe-area-inset-bottom)] shadow-pop",
-        "lg:static lg:max-h-none lg:w-[380px] lg:shrink-0 lg:rounded-none lg:border-t-0 lg:border-l lg:pb-0 lg:shadow-none",
-      )}
-    >
-      <header className="flex items-start gap-3 border-b border-line px-4 py-3">
-        <div className="min-w-0 flex-1">
+    <PanelShell
+      mode={mode}
+      label="Booking across rooms"
+      onClose={onClose}
+      header={
+        <>
           <p className="text-xs font-medium text-ink-3">{step === "done" ? "Bookings" : "New booking"}</p>
           <h2 className="text-base font-semibold">{legs.length} rooms, back to back</h2>
           <p className="text-[13px] text-ink-2">
             {when} · {durationLabel(last.to - first.from)}
           </p>
-        </div>
-        <IconButton label="Close booking panel (Esc)" onClick={onClose}>
-          <X className="size-4" />
-        </IconButton>
-      </header>
-      <div className="scroll-thin min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4">{body}</div>
-      {step === "form" && (
-        <footer className="flex flex-col gap-2 border-t border-line px-4 py-3">
+        </>
+      }
+      footer={step === "form" && (
+        <>
           <div className="flex items-center justify-between text-[13px]">
             <span className="text-ink-2">Total cost</span>
             <span className="font-semibold" aria-live="polite">
@@ -378,8 +373,10 @@ export function PlanPanel({ legs, date, today, onBooked, onClose, onFindRoom }: 
             Review {legs.length} bookings
           </Button>
           {missing.length > 0 && <p className="text-center text-xs text-ink-3">To continue: {missing.join(", ").toLowerCase()}.</p>}
-        </footer>
+        </>
       )}
-    </aside>
+    >
+      {body}
+    </PanelShell>
   );
 }

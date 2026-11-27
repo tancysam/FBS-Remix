@@ -3,6 +3,18 @@
 Each release's notes are taken from its section here, so keep the heading as
 `## <version>`.
 
+## 0.2.2
+
+- Recent purposes and co-bookers are remembered again, for your account only.
+- Co-booker search finds words in any order, with or without commas. People
+  you booked with recently come first, and Show all lists everyone found.
+- Co-bookers in My bookings are listed by name only.
+- Rooms back to back are listed as numbered steps.
+- Room names are no longer cut short on a narrow board.
+- On half-screen windows and tablets, the booking panel opens over the board,
+  leaving the filters uncovered and your chosen time in view.
+- "I have signed in" now reloads the page.
+
 ## 0.2.1 - 2026-11-24
 
 - Daily limits no longer count bookings someone else made and added you to as

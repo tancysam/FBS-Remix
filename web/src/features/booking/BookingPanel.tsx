@@ -1,13 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import clsx from "clsx";
-import { ArrowLeft, CalendarCheck, Check, CircleCheck, Clock, Coins, MapPin, Minus, Plus, ShieldCheck, Users, X } from "lucide-react";
+import { ArrowLeft, CalendarCheck, Check, CircleCheck, Clock, Coins, MapPin, Minus, Plus, ShieldCheck, Users } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError, type BookingDraft, type BookingReply, keys } from "../../lib/api";
 import { useDebounced, useRefreshAfterChange, useSession } from "../../lib/hooks";
 import { showOriginalSite } from "../../lib/host";
+import type { PanelMode } from "../../lib/layout";
 import { linkFor } from "../../lib/route";
 import { credits as creditText } from "../../lib/format";
 import { useStored } from "../../lib/store";
+import { PanelShell } from "./PanelShell";
 import { durationLabel, friendlyDate, indexToTime, longDate, timeToIndex } from "../../lib/time";
 import { Button, Checkbox, Chip, IconButton, Input, Notice, Select, useToast } from "../../ui/kit";
 import type { Selection } from "../board/model";
@@ -155,6 +156,8 @@ export interface BookingPanelProps {
   /** Called as soon as FBS accepts the booking, before the schedule refreshes. */
   onBooked: () => void;
   onClose: () => void;
+  /** Where the panel sits (lib/layout.ts). */
+  mode: PanelMode;
 }
 
 /**
@@ -162,7 +165,7 @@ export interface BookingPanelProps {
  * review, confirm. FBS is asked for a dry run on every change, so the fee and
  * the rules shown are the ones it will apply.
  */
-export function BookingPanel({ fields, onFields, selection, date, today, bounds, onChange, onBooked, onClose }: BookingPanelProps) {
+export function BookingPanel({ fields, onFields, selection, date, today, bounds, onChange, onBooked, onClose, mode }: BookingPanelProps) {
   const { roomId, roomName, from, to } = selection;
   const place = useMemo(() => locate(roomName), [roomName]);
   const toast = useToast();
@@ -336,7 +339,7 @@ export function BookingPanel({ fields, onFields, selection, date, today, bounds,
           <h3 className="text-lg font-semibold" role="status">
             {waiting ? "Sent for approval" : "Booked"}
           </h3>
-          <p className="text-[13px]">{waiting ? "FBS will confirm once the approver accepts it." : "This room is yours for that time."}</p>
+          {waiting && <p className="text-[13px]">FBS will confirm once the approver accepts it.</p>}
         </div>
         <dl className="divide-y divide-line rounded-control border border-line px-3">
           <Row icon={<CalendarCheck className="size-4" />} label="Room and time">
@@ -525,19 +528,14 @@ export function BookingPanel({ fields, onFields, selection, date, today, bounds,
   }
 
   return (
-    <aside
-      aria-label="Booking"
+    <PanelShell
+      mode={mode}
+      label="Booking"
       data-tour="booking"
       data-done={step === "done" ? "" : undefined}
-      onKeyDown={(e) => e.key === "Escape" && onClose()}
-      className={clsx(
-        "sheet z-40 flex flex-col border-line bg-surface",
-        "fixed inset-x-0 bottom-0 max-h-[88dvh] rounded-t-surface border-t pb-[env(safe-area-inset-bottom)] shadow-pop",
-        "lg:static lg:max-h-none lg:w-[380px] lg:shrink-0 lg:rounded-none lg:border-t-0 lg:border-l lg:pb-0 lg:shadow-none",
-      )}
-    >
-      <header className="flex items-start gap-3 border-b border-line px-4 py-3">
-        <div className="min-w-0 flex-1">
+      onClose={onClose}
+      header={
+        <>
           <p className="text-xs font-medium text-ink-3">{step === "done" ? "Booking" : "New booking"}</p>
           <h2 className="truncate text-base font-semibold" title={roomName}>
             {roomName}
@@ -554,14 +552,10 @@ export function BookingPanel({ fields, onFields, selection, date, today, bounds,
               View on map
             </a>
           )}
-        </div>
-        <IconButton label="Close booking panel (Esc)" onClick={onClose}>
-          <X className="size-4" />
-        </IconButton>
-      </header>
-      <div className="scroll-thin min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4">{body}</div>
-      {step === "form" && (
-        <footer className="flex flex-col gap-2 border-t border-line px-4 py-3">
+        </>
+      }
+      footer={step === "form" && (
+        <>
           <div className="flex items-center justify-between text-[13px]">
             <span className="text-ink-2">Cost</span>
             <span className="font-semibold" aria-live="polite">
@@ -574,8 +568,10 @@ export function BookingPanel({ fields, onFields, selection, date, today, bounds,
             Review booking
           </Button>
           {missing.length > 0 && <p className="text-center text-xs text-ink-3">To continue: {missing.join(", ").toLowerCase()}.</p>}
-        </footer>
+        </>
       )}
-    </aside>
+    >
+      {body}
+    </PanelShell>
   );
 }

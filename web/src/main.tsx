@@ -65,12 +65,13 @@ function restoreRoute(): void {
 
 /** Starts the board in this document. Call it once, inside the board's frame. */
 export function mount(root: HTMLElement): void {
-  // Earlier versions stored these across accounts. The entries have no owner to migrate.
+  // Earlier versions stored these once for every account. The entries have no owner to migrate, so they go;
+  // suggestions are now kept per account (features/booking/BookingRecents.tsx).
   try {
     localStorage.removeItem("fbs.purposes");
     localStorage.removeItem("fbs.cobookers");
   } catch {
-    // Storage can be blocked. The booking forms keep suggestions in memory.
+    // Storage can be blocked. The booking forms then keep suggestions for this visit only.
   }
   const style = document.createElement("style");
   // The first statement fixes the layer order: the kit's control styles sit above Tailwind's reset and below its utilities.

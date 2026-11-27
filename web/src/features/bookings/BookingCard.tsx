@@ -7,6 +7,7 @@ import { credits as creditText } from "../../lib/format";
 import { durationLabel } from "../../lib/time";
 import { goToHash, hrefFor } from "../../lib/route";
 import { Button, Checkbox, LockedButton, Popover, Spinner } from "../../ui/kit";
+import { nameOnly } from "../booking/CoBookerPicker";
 import { downloadIcs } from "./ics";
 import { isCancelled, slotsOf } from "./shapes";
 
@@ -131,7 +132,7 @@ function People({ booking: b, coBookers, loading, failed, onRetry }: {
               <>
                 <PersonRow me name="You" role="Main booker" />
                 {coBookers.map((c, i) => (
-                  <PersonRow key={i} name={c} role="Co-booker" />
+                  <PersonRow key={i} name={nameOnly(c)} role="Co-booker" />
                 ))}
               </>
             )}

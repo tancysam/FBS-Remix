@@ -13,7 +13,11 @@ data anywhere else.
   FBS servers using your own signed-in session.
 - **Stored only on your device:** Your preferences (like favourite rooms,
   saved views, and theme) are saved locally in your browser so you don't have to
-  set them up again. You can clear them anytime by clearing site data for the
+  set them up again. The purposes and co-bookers of your recent bookings
+  (names and SMU email addresses) are kept the same way, as suggestions for your
+  next booking. They are saved under your FBS account, so anyone else who signs
+  in on the same browser does not see them, but they stay after you sign out.
+  You can clear them anytime by clearing site data for the
   FBS site or removing the extension. The toolbar menu's "Open automatically"
   setting is kept separately, in the extension's own storage on this computer,
   and is not synced to your Google account. Clearing site data does not reset

@@ -5,11 +5,35 @@ import { useState } from "react";
 import { api, type CoBooker } from "../../lib/api";
 import { useDebounced } from "../../lib/hooks";
 import { Button, IconButton, SearchField, Spinner } from "../../ui/kit";
+import { emailOf, nameOnly, orderCoBookers, wordsOf } from "./coBookerOrder";
 
+export { nameOnly };
 /** FBS finds people by name or email, so the email is the most exact thing to send back. */
-export const personKey = (p: CoBooker) => /[\w.+-]+@[\w.-]+/.exec(p.label)?.[0] ?? p.label;
-/** The name alone. FBS labels people as `NAME(email)` or `NAME <email>`. */
-export const personName = (p: CoBooker) => p.label.replace(/\s*[(<][^()<>]*@[^()<>]*[)>]\s*$/, "").trim() || p.label;
+export const personKey = (p: CoBooker) => emailOf(p.label) || p.label;
+export const personName = (p: CoBooker) => nameOnly(p.label);
+
+/** How many matches show before "Show all". */
+const SHORT = 4;
+
+/** A name with the start of each searched word marked, so it is clear why the person matched. */
+function MarkedName({ name, search }: { name: string; search: string }) {
+  const wanted = wordsOf(search).sort((a, b) => b.length - a.length);
+  return (
+    <>
+      {name.split(/([\s,]+)/).map((part, i) => {
+        const hit = wanted.find((w) => part.toLowerCase().startsWith(w));
+        return hit ? (
+          <span key={i}>
+            <mark className="bg-transparent font-semibold text-brand">{part.slice(0, hit.length)}</mark>
+            {part.slice(hit.length)}
+          </span>
+        ) : (
+          part
+        );
+      })}
+    </>
+  );
+}
 
 /** The co-bookers FBS asks for: those added so far, a search for more, and people you booked with recently. */
 export function CoBookerPicker({
@@ -30,6 +54,9 @@ export function CoBookerPicker({
 }) {
   const [search, setSearch] = useState("");
   const searchText = useDebounced(search.trim(), 300);
+  // "Show all" belongs to one search: a new search starts short again.
+  const [allFor, setAllFor] = useState<string | null>(null);
+  const showAll = allFor === searchText;
   const wantsPeople = required > people.length;
   const found = useQuery({
     queryKey: ["cobookers", slot.spaceId, slot.date, slot.start, slot.end, useType, searchText],
@@ -38,7 +65,12 @@ export function CoBookerPicker({
     staleTime: 60_000,
     retry: false,
   });
-  const matches = (found.data?.matches ?? []).filter((m) => !people.some((p) => p.id === m.id)).slice(0, 6);
+  const matches = orderCoBookers(
+    (found.data?.matches ?? []).filter((m) => !people.some((p) => p.id === m.id)),
+    searchText,
+    recent,
+  );
+  const shown = showAll ? matches : matches.slice(0, SHORT);
   const suggestions = recent.filter((r) => !people.some((p) => p.id === r.id)).slice(0, 4);
 
   return (
@@ -73,27 +105,56 @@ export function CoBookerPicker({
             placeholder="Search by name or email"
           />
           {searchText.length >= 2 ? (
-            <ul className="flex flex-col" aria-label="People found" aria-busy={found.isFetching}>
-              {found.isFetching && <li className="px-1 py-1.5"><Spinner label="Searching…" /></li>}
-              {found.isError && <li className="px-1 py-1.5 text-[13px] text-danger">{found.error.message}</li>}
-              {found.isSuccess && !found.isFetching && matches.length === 0 && <li className="px-1 py-1.5 text-[13px] text-ink-2">Nobody eligible matches "{searchText}".</li>}
-              {!found.isFetching &&
-                matches.map((m) => (
-                  <li key={m.id}>
-                    <button
-                      type="button"
-                      className="flex w-full items-center gap-2 rounded-inner px-2 py-1.5 text-left hover:bg-surface-2 active:bg-surface-2"
-                      onClick={() => {
-                        onChange([...people, m]);
-                        setSearch("");
-                      }}
-                    >
-                      <Plus className="size-4 shrink-0 text-brand" aria-hidden />
-                      <span className="min-w-0 flex-1 truncate">{m.label}</span>
-                    </button>
-                  </li>
-                ))}
-            </ul>
+            <div className="flex flex-col gap-1">
+              {/* Always mounted, so a screen reader hears the count each time it changes; only the text comes and goes. */}
+              <p className={clsx("px-1 text-xs text-ink-3", !(found.isSuccess && !found.isFetching && matches.length > 0) && "sr-only")} aria-live="polite">
+                {found.isSuccess && !found.isFetching && matches.length > 0 ? `${matches.length} found` : ""}
+              </p>
+              <ul
+                className={clsx("flex flex-col", showAll && "max-h-64 overflow-y-auto rounded-control border border-line p-1")}
+                aria-label="People found"
+                aria-busy={found.isFetching}
+              >
+                {found.isFetching && <li className="px-1 py-1.5"><Spinner label="Searching…" /></li>}
+                {found.isError && <li className="px-1 py-1.5 text-[13px] text-danger">{found.error.message}</li>}
+                {found.isSuccess && !found.isFetching && matches.length === 0 && <li className="px-1 py-1.5 text-[13px] text-ink-2">Nobody eligible matches "{searchText}".</li>}
+                {!found.isFetching &&
+                  shown.map((m) => {
+                    const email = emailOf(m.label);
+                    return (
+                      <li key={m.id}>
+                        <button
+                          type="button"
+                          className="flex w-full items-center gap-2 rounded-inner px-2 py-1.5 text-left hover:bg-surface-2 active:bg-surface-2"
+                          onClick={() => {
+                            onChange([...people, m]);
+                            setSearch("");
+                          }}
+                        >
+                          <Plus className="size-4 shrink-0 text-brand" aria-hidden />
+                          <span className="flex min-w-0 flex-1 flex-col">
+                            <span className="truncate">
+                              <MarkedName name={nameOnly(m.label)} search={searchText} />
+                            </span>
+                            {email && <span className="truncate text-xs text-ink-3">{email}</span>}
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
+              </ul>
+              {!found.isFetching && matches.length > SHORT && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="self-start rounded-full"
+                  aria-expanded={showAll}
+                  onClick={() => setAllFor(showAll ? null : searchText)}
+                >
+                  {showAll ? "Show fewer" : `Show all ${matches.length}`}
+                </Button>
+              )}
+            </div>
           ) : (
             suggestions.length > 0 && (
               <div className="flex flex-wrap items-center gap-1.5">
