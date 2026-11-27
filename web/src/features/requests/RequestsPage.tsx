@@ -160,7 +160,6 @@ function RespondDialog({
             <h3 className="text-lg font-semibold" role="status">
               {accept ? "Request accepted" : "Request declined"}
             </h3>
-            <p className="text-[13px]">FBS has your answer, and the request is off your list.</p>
           </div>
         )}
         <div className="rounded-control border border-line bg-surface-2 px-3 py-2.5">

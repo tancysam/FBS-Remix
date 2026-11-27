@@ -134,6 +134,11 @@ booking panel opens. Fill in the details, then review the booking before it is
 sent. As on FBS itself, you need to accept SMU's terms of use and declaration,
 shown word for word, before you can confirm.
 
+When a room needs co-bookers, search for them by name or email; the words can
+be in any order. People you booked with recently are listed first, then people
+whose name has every word you typed, then people matched partly through their
+email. The first 4 show, and Show all lists everyone found.
+
 ### Notices from SMU
 
 SMU's announcements on FBS (a frozen booking period, a closure) are behind the
@@ -242,7 +247,7 @@ minutes so the session does not time out.
 
 - Choose "Show the original FBS site" and sign in there, including the
   two-step prompt.
-- Choose "I have signed in" to re-check without reloading.
+- Choose "I have signed in" to refresh the FBS page and check your session again.
 - If the board does not come back after FBS reloads, choose "Open FBS Remix"
   at the bottom right of the original page. It stays away on reload when Open
   automatically is off in the toolbar menu.

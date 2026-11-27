@@ -318,21 +318,20 @@ body {
     transform: translateY(100%);
   }
 }
-@variant lg {
-  .sheet {
-    transition:
-      opacity 180ms var(--ease-out),
-      transform 180ms var(--ease-out);
-  }
-  @starting-style {
-    .sheet {
-      opacity: 0;
-      transform: translateX(24px);
-    }
+/* The booking panel beside or over the board (features/booking/PanelShell.tsx) comes in a little from the right. */
+.drawer {
+  transition:
+    opacity 180ms var(--ease-out),
+    transform 180ms var(--ease-out);
+}
+@starting-style {
+  .drawer {
+    opacity: 0;
+    transform: translateX(24px);
   }
 }
 
-[data-input="keys"] :is(.rise, .sheet) {
+[data-input="keys"] :is(.rise, .sheet, .drawer) {
   animation: none !important;
   transition: none !important;
 }
@@ -517,11 +516,11 @@ body {
   [data-holding]::before {
     animation: fade 270ms linear 80ms both !important;
   }
-  .sheet {
+  :is(.sheet, .drawer) {
     transition: opacity 150ms ease !important;
   }
   @starting-style {
-    .sheet {
+    :is(.sheet, .drawer) {
       transform: none;
       opacity: 0;
     }

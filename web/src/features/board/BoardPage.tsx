@@ -3,9 +3,10 @@ import { DoorOpen, Search, RefreshCw, SearchX, Star, X } from "lucide-react";
 import { type Dispatch, type SetStateAction, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, keys, type Option, type RoomDay, type RoomQuery, type ScheduleReply } from "../../lib/api";
 import { useHotkey, useMediaQuery, useNow, useSession } from "../../lib/hooks";
+import { PANEL_WIDTH, PHONE_QUERY, usePanelMode } from "../../lib/layout";
 import { useParams } from "../../lib/route";
 import { useFavourites, useMobileView, useStored, useVisit } from "../../lib/store";
-import { addDays, durationLabel, friendlyDate, indexToTime, timeAgo } from "../../lib/time";
+import { addDays, durationLabel, friendlyDate, friendlyDateInText, indexToTime, timeAgo } from "../../lib/time";
 import { Button, Chip, Dialog, EmptyState, IconButton, Notice, useToast } from "../../ui/kit";
 import { Loading } from "../../ui/Loading";
 import { BookingPanel } from "../booking/BookingPanel";
@@ -37,6 +38,7 @@ import {
   waitFor,
 } from "./model";
 import { QuickBook } from "./QuickBook";
+import { ChainSteps } from "./ChainSteps";
 import { Legend } from "./Legend";
 import { RoomDialog } from "./RoomDialog";
 
@@ -90,7 +92,8 @@ export function BoardPage({ editor, setEditor, sheet, setSheet }: {
     }
   }, [setEditor]);
   const [wholeDay, setWholeDay] = useStored("fbs.board.wholeDay", false);
-  const mobile = useMediaQuery("(max-width: 639px)");
+  const mobile = useMediaQuery(PHONE_QUERY);
+  const panelMode = usePanelMode();
   const [mobileView, setMobileView] = useMobileView();
   const quick = mobile && mobileView === "quick";
   const [finderOpen, setFinderOpen] = useState(false);
@@ -310,27 +313,6 @@ export function BoardPage({ editor, setEditor, sheet, setSheet }: {
     (slots: number) => grid && scrollGridTo(grid, range.first, Math.round(gridView(grid, range.first).first) + slots),
     [grid, range.first],
   );
-  // Whatever is being booked stays on the board, even when its time is changed from the panel.
-  const held = plan ? { from: plan[0]!.from, to: plan.at(-1)!.to } : selection;
-  const heldFrom = held?.from;
-  const heldTo = held?.to;
-  // The board gets narrower when the booking panel opens beside it, so this runs again whenever its width changes.
-  useEffect(() => {
-    if (!grid || heldFrom === undefined || heldTo === undefined) return;
-    // Brought back into view with up to an hour before it, rather than pushed against the right edge,
-    // which on a narrow board would fill the view with the night before.
-    const reveal = () => {
-      const { first, size } = gridView(grid, range.first);
-      if (heldFrom >= first && heldTo <= first + size) return;
-      const fits = heldTo - heldFrom <= size;
-      scrollGridTo(grid, range.first, fits ? Math.max(heldTo - size, heldFrom - 2) : heldFrom);
-    };
-    reveal();
-    const observer = new ResizeObserver(reveal);
-    observer.observe(grid);
-    return () => observer.disconnect();
-  }, [grid, range.first, heldFrom, heldTo]);
-
   // When no single room is free long enough, a chain of rooms back to back may still cover the time.
   const loaded = schedules.loaded >= chunks.length;
   const chain = useMemo(() => {
@@ -340,9 +322,37 @@ export function BoardPage({ editor, setEditor, sheet, setSheet }: {
     return legs && legs.length > 1 ? legs : undefined;
   }, [loaded, candidates, date, clock, need]);
 
-  // Keep the selection honest: if a refresh shows part of it was taken, say so and drop it.
   const selectedDay = selection ? schedules.days.get(selection.roomId) : undefined;
   const bounds = selection && selectedDay ? bookableRun(selectedDay.cells, selection.from, date, clock) : undefined;
+  // The booking panel shows once the chosen time is settled; on a phone, once the bar's Continue opens the sheet.
+  const showBooking = !!active && !!selection && active.date === date && !dragging && !!(bounds || booked) && (panelMode !== "sheet" || sheet);
+  // A drawer lies over the right of the board, so the hours under it do not count as on screen.
+  const covered = panelMode === "drawer" && (plan || showBooking) ? PANEL_WIDTH : 0;
+  // Whatever is being booked stays on the board, even when its time is changed from the panel.
+  const held = plan ? { from: plan[0]!.from, to: plan.at(-1)!.to } : selection;
+  const heldFrom = held?.from;
+  const heldTo = held?.to;
+  // The board gets narrower when the booking panel opens beside it, so this runs again whenever its width changes,
+  // and again when a drawer opens over it.
+  useEffect(() => {
+    if (!grid || heldFrom === undefined || heldTo === undefined) return;
+    // Brought back into view with up to an hour before it, rather than pushed against the right edge,
+    // which on a narrow board would fill the view with the night before.
+    const reveal = () => {
+      const view = gridView(grid, range.first);
+      const { first } = view;
+      const size = Math.max(1, view.size - covered / view.cw);
+      if (heldFrom >= first && heldTo <= first + size) return;
+      const fits = heldTo - heldFrom <= size;
+      scrollGridTo(grid, range.first, fits ? Math.max(heldTo - size, heldFrom - 2) : heldFrom);
+    };
+    reveal();
+    const observer = new ResizeObserver(reveal);
+    observer.observe(grid);
+    return () => observer.disconnect();
+  }, [grid, range.first, heldFrom, heldTo, covered]);
+
+  // Keep the selection honest: if a refresh shows part of it was taken, say so and drop it.
   useEffect(() => {
     if (!selection) return;
     if (active?.date !== date) return setSelection(null);
@@ -448,7 +458,6 @@ export function BoardPage({ editor, setEditor, sheet, setSheet }: {
   // With nothing pinned the wait screen already says so; this is for a board that has favourites on it meanwhile.
   const searching = canSearch && !favOnly && !rooms.data && rooms.isFetching && pinned.length > 0;
   const rechecking = canSearch && !favOnly && Boolean(rooms.data) && rooms.isFetching;
-  const chainText = chain?.map((leg) => `${leg.roomName} ${rangeLabel(leg.from, leg.to)}`).join(", then ");
   const chainButton = chain && (
     <Button size="sm" variant="primary" onClick={() => setPlan(chain)}>
       Book across {chain.length} rooms
@@ -496,16 +505,16 @@ export function BoardPage({ editor, setEditor, sheet, setSheet }: {
         title={total === 0 ? "No rooms match these filters" : `No room has ${freeText}`}
         action={
           hidden > 0 ? (
-            <div className="flex flex-wrap justify-center gap-2">
-              {chain && (
-                <Button
-                  variant="primary"
-                  onClick={() => setPlan(chain)}
-                >
-                  Book across {chain.length} rooms
-                </Button>
-              )}
-              <Button onClick={() => setParams({ dur: undefined })}>Show all {total} rooms anyway</Button>
+            <div className="flex w-full max-w-sm flex-col gap-3">
+              {chain && <ChainSteps legs={chain} />}
+              <div className="flex flex-wrap justify-center gap-2">
+                {chain && (
+                  <Button variant="primary" onClick={() => setPlan(chain)}>
+                    Book across {chain.length} rooms
+                  </Button>
+                )}
+                <Button onClick={() => setParams({ dur: undefined })}>Show all {total} rooms anyway</Button>
+              </div>
             </div>
           ) : (
             <Button onClick={() => setParams({ q: undefined, capacity: undefined, equipment: undefined, level: undefined })}>Clear the extra filters</Button>
@@ -514,7 +523,9 @@ export function BoardPage({ editor, setEditor, sheet, setSheet }: {
       >
         {total === 0
           ? "Try another building or facility type, or remove a filter."
-          : `${chain ? `Moving rooms would cover it: ${chainText}. Or try` : "Try"} a shorter time, a wider time range, or ${friendlyDate(addDays(date, 1), clock.today).toLowerCase()}.`}
+          : chain && hidden > 0
+            ? `${chain.length} rooms back to back would cover it.`
+            : `Try a shorter time, a wider time range, or ${friendlyDateInText(addDays(date, 1), clock.today)}.`}
       </EmptyState>
     );
   } else {
@@ -591,7 +602,7 @@ export function BoardPage({ editor, setEditor, sheet, setSheet }: {
   );
 
   return (
-    <div className="flex min-h-0 flex-1">
+    <div className="relative flex min-h-0 flex-1">
       <section className="flex min-w-0 flex-1 flex-col" aria-label="Find a room">
         {quick ? (
           quickBook
@@ -626,12 +637,12 @@ export function BoardPage({ editor, setEditor, sheet, setSheet }: {
               action={
                 <div className="flex shrink-0 flex-col gap-1.5 sm:flex-row">
                   {!plan && chainButton}
-                  <Button size="sm" onClick={() => setDate(addDays(date, 1))}>See {friendlyDate(addDays(date, 1), clock.today).toLowerCase()}</Button>
+                  <Button size="sm" onClick={() => setDate(addDays(date, 1))}>See {friendlyDateInText(addDays(date, 1), clock.today)}</Button>
                 </div>
               }
             >
               {chain && !plan ? (
-                <>{chainText}.</>
+                <ChainSteps legs={chain} className="mt-1" />
               ) : (
                 <>No room has {freeText} {date === clock.today ? "for the rest of today" : "on this day"}. Try a shorter time or another day.</>
               )}
@@ -675,7 +686,7 @@ export function BoardPage({ editor, setEditor, sheet, setSheet }: {
         </footer>
         </>
         )}
-        {mobile && selection && !sheet && (bounds || booked) && (
+        {panelMode === "sheet" && selection && !sheet && (bounds || booked) && (
           <div data-tour="selected" className="rise flex shrink-0 items-center gap-2 border-t border-line-strong bg-surface py-2 pr-3 pl-4 shadow-pop" role="region" aria-label="Selected time">
             <div className="min-w-0 flex-1">
               <p className="truncate font-semibold">{selection.roomName}</p>
@@ -712,6 +723,7 @@ export function BoardPage({ editor, setEditor, sheet, setSheet }: {
           legs={plan}
           date={date}
           today={clock.today}
+          mode={panelMode}
           onBooked={() => setBooked(true)}
           onClose={() => setPlan(null)}
           onFindRoom={(leg) => {
@@ -720,8 +732,9 @@ export function BoardPage({ editor, setEditor, sheet, setSheet }: {
           }}
         />
       )}
-      {active && selection && active.date === date && !dragging && (bounds || booked) && (!mobile || sheet) && (
+      {showBooking && active && selection && (
         <BookingPanel
+          mode={panelMode}
           fields={active.fields}
           onFields={(patch) => setEditor((current) => current && current.date === date && current.selection.roomId === selection.roomId
             ? { ...current, fields: { ...current.fields, ...patch } } : current)}

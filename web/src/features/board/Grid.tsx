@@ -54,6 +54,9 @@ export interface GridProps {
 /** Where the board opens when nothing else says where to look: 08:00, when most people start booking. */
 export const DAY_START = 16;
 
+/** Below this board width, in pixels, the room column is the narrow one: names split over two lines, no pill. */
+const NARROW_BOARD = 640;
+
 /** Half hours that fill the width of the board when it is not on "Whole day". */
 const SHOWN_SLOTS = 24;
 
@@ -256,12 +259,15 @@ const Row = memo(function Row({
   favourite,
   focused,
   compact,
+  narrow,
   cw,
   onToggleFavourite,
   onOpenRoom,
   onRetry,
 }: {
   compact?: boolean;
+  /** The room column is the narrow one, decided by the board's own width rather than the window's. */
+  narrow: boolean;
   /** Width of a half hour in pixels. */
   cw: number;
   row: RowData;
@@ -287,7 +293,7 @@ const Row = memo(function Row({
   const firstFit = row.fits[0];
   const room = { id: row.id, name: row.name };
   // In the narrow column the building ("LKCSB") goes under the room ("GSR 2-1"), so neither is cut short.
-  const cut = compact ? row.name.indexOf(" ") : -1;
+  const cut = narrow ? row.name.indexOf(" ") : -1;
 
   return (
     <div role="row" data-room={row.id} className={clsx("flex border-b border-line", compact ? "min-h-12" : "min-h-10", focused && "bg-brand-soft")}>
@@ -335,8 +341,8 @@ const Row = memo(function Row({
           <span
             className={clsx(
               // The narrow column has room for the star and the name only.
-              "hidden shrink-0 rounded-full px-1.5 py-0.5 text-[11px] font-semibold",
-              !compact && "sm:block",
+              "shrink-0 rounded-full px-1.5 py-0.5 text-[11px] font-semibold",
+              narrow && "hidden",
               firstFit !== undefined ? "border border-line-strong bg-free text-free-ink" : "bg-surface-2 text-ink-3",
             )}
             title={firstFit !== undefined ? `Earliest ${durationLabel(need.slots)} slot starts at ${indexToTime(firstFit)}` : `No ${durationLabel(need.slots)} slot in this time range`}
@@ -527,13 +533,21 @@ export function Grid(props: GridProps) {
   }, [plan]);
   /** Width of a half hour in pixels, kept in step with the `--cw` that the layout effect below sets. */
   const [cw, setCw] = useState(0);
+  /**
+   * Whether the room column is the narrow one. It follows the board's width, not the window's, so a board squeezed
+   * by the booking panel on a wide window still splits names and drops the earliest-time pill instead of cutting
+   * the names short.
+   */
+  const [narrow, setNarrow] = useState(!!compact);
 
   // Size the slot columns so the hours shown fill the width where they can.
   useLayoutEffect(() => {
     const node = host.current;
     if (!node) return;
     const fit = () => {
-      const nw = compact ? 104 : node.clientWidth < 640 ? 132 : 236;
+      const narrow = !!compact || node.clientWidth < NARROW_BOARD;
+      const nw = compact ? 104 : narrow ? 132 : 236;
+      setNarrow(narrow);
       const cw = slotWidth(node.clientWidth - nw, cols, windowed, !!compact);
       // Keep the same hour at the left edge when the width changes, such as when the booking panel opens.
       const before = parseFloat(node.style.getPropertyValue("--cw")) || 0;
@@ -840,6 +854,7 @@ export function Grid(props: GridProps) {
                   favourite={props.isFavourite(row.id)}
                   focused={focusId === row.id}
                   compact={compact}
+                  narrow={narrow}
                   cw={cw}
                   onToggleFavourite={props.onToggleFavourite}
                   onOpenRoom={props.onOpenRoom}

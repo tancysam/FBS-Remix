@@ -5,6 +5,15 @@ Each release's notes are taken from its section here, so keep the heading as
 
 ## 0.2.1 - 2026-11-24
 
+- The booking form remembers your recent purposes and co-bookers again after
+  a reload. They are kept on this browser for your account only, so someone
+  else signing in on it does not see them.
+- Co-booker search finds the words you type in any order: "alex tan" now also
+  finds "TAN DEE ALEX", which FBS on its own leaves out. It shows how many were
+  found and the first 4, with Show all to scroll through the rest. People you
+  booked with recently come first, then people whose name has every word you
+  typed, then people matched partly through their email.
+
 - Daily limits no longer count bookings someone else made and added you to as
   a co-booker. Only bookings you make use your hours.
 - On those bookings, Edit and Cancel in My bookings are switched off, as FBS
@@ -16,7 +25,19 @@ Each release's notes are taken from its section here, so keep the heading as
   chips no longer dismisses the popover you are hovering over.
   Your upcoming bookings include their co-bookers. FBS leaves co-bookers out of
   its list, so each booking is looked up on its own, one at a time. Failed
-  co-booker lookups show an error and a Retry button.
+  co-booker lookups show an error and a Retry button. Co-bookers are listed by
+  name only, without the email address FBS adds after it.
+- When no single room is free long enough but rooms back to back are, the
+  board lists them as numbered steps with their times instead of one long
+  sentence. Dates such as "Tue 1 Dec" keep their capitals mid-sentence.
+- Room names are no longer cut short when the booking panel makes the board
+  narrow on a wide window. The room goes on the first line and the building
+  under it, as on a phone, and the earliest-time label is left out until there
+  is room for it.
+- On a half-screen window or a tablet, the booking panel opens over the right
+  of the board instead of rising from the bottom and covering it. The board
+  keeps its width, and the time you chose is scrolled to stay in sight. On
+  wide windows it stays beside the board, and phones keep the bottom sheet.
 
 ## 0.2.0 - 2026-11-23
 

@@ -8,6 +8,9 @@ export const BASE_PATH = "/FBSMobile_UI/";
 export const LINK_ATTR = "data-link";
 export const FBS_URL = "https://fbsm.intranet.smu.edu.sg/FBSMobile_UI/";
 export const pageUrl = (hash: string): string => new URL(hash, location.href).href;
+export function refreshPage(): void {
+  window.location.reload();
+}
 export function showOriginalSite(): void {
   window.open(FBS_URL, "_blank", "noopener");
 }

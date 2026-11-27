@@ -23,6 +23,11 @@ export function pageUrl(hash: string): string {
 
 const page = () => window.parent.document.documentElement;
 
+/** Reloads the FBSM page and board together to pick up the current sign-in session. */
+export function refreshPage(): void {
+  window.parent.location.reload();
+}
+
 /** Hides the board so the FBSM page underneath can be used, for example to sign in. */
 export function showOriginalSite(): void {
   page().classList.remove(BOARD_ON);

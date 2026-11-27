@@ -45,6 +45,12 @@ export function friendlyDate(date: string, today: string): string {
   return `${weekdayShort(date)} ${dayMonth(date)}`;
 }
 
+/** `friendlyDate` for the middle of a sentence: "tomorrow", but still "Tue 1 Dec". */
+export function friendlyDateInText(date: string, today: string): string {
+  const s = friendlyDate(date, today);
+  return /^(Today|Tomorrow|Yesterday)$/.test(s) ? s.toLowerCase() : s;
+}
+
 export function timeAgo(ms: number, now = Date.now()): string {
   const s = Math.max(0, Math.round((now - ms) / 1000));
   if (s < 10) return "just now";

@@ -452,16 +452,22 @@ export function createService(client: FbsClient, store?: ListStore) {
       const date = assertDate(q.date);
       const startTime = time(q.start, "Start time");
       const endTime = time(q.end, "End time");
+      // FBS finds the search as one piece of text, so "alex tan" misses "TAN DEE ALEX". Several words are
+      // searched by the longest alone, in one request, and only people whose name or email holds every word are kept.
+      const words = text(q.search).toLowerCase().split(/\s+/).filter(Boolean);
+      const sent = words.length > 1 ? words.reduce((a, b) => (b.length > a.length ? b : a)) : text(q.search);
       return read(async () => {
         const prepared = await prepareBooking(client, { date, spaceId, startTime, endTime });
         const record = buildBookingRecords(prepared, { useType: trimmed(q.useType) })[0]!;
-        const found = await searchCoBookers(
-          client,
-          String(record["UseTypeName"]),
-          text(q.search),
-          String(record["StartDateTimeText"]),
-          String(record["EndDateTimeText"]),
-        );
+        const found = (
+          await searchCoBookers(
+            client,
+            String(record["UseTypeName"]),
+            sent,
+            String(record["StartDateTimeText"]),
+            String(record["EndDateTimeText"]),
+          )
+        ).filter((p) => words.length < 2 || words.every((w) => String(p["NameandEmail"] ?? "").toLowerCase().includes(w)));
         return {
           required: bookingOptions(prepared).co_bookers_required,
           matches: found.map((p) => ({
