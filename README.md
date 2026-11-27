@@ -135,7 +135,7 @@ sent. As on FBS itself, you need to accept SMU's terms of use and declaration,
 shown word for word, before you can confirm.
 
 When a room needs co-bookers, search for them by name or email; the words can
-be in any order. People you booked with recently are listed first, then people
+be in any order, with or without commas. People you booked with recently are listed first, then people
 whose name has every word you typed, then people matched partly through their
 email. The first 4 show, and Show all lists everyone found.
 

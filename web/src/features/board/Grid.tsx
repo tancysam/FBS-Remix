@@ -49,6 +49,11 @@ export interface GridProps {
   focusId?: string;
   /** Phone layout: a narrow room column, wider slots to tap, and no free-room bars in the header. */
   compact?: boolean;
+  /**
+   * Pixels of the board's right side under a drawer. The board scrolls that much further, so its last hours can be
+   * brought out from under it, and its "later" button stops beside the drawer. The slots keep their width.
+   */
+  endInset?: number;
 }
 
 /** Where the board opens when nothing else says where to look: 08:00, when most people start booking. */
@@ -439,7 +444,11 @@ export function Tip({ host }: { host: React.RefObject<HTMLDivElement | null> }) 
  * off screen, a "Now" button in the corner brings it back, with an arrow pointing towards it. Each part reads the scroll
  * position itself and updates only when an edge or the side of now changes, so scrolling never re-renders the board.
  */
-export function TimeNav({ part, node, first, last, cw, now }: { part: "start" | "end"; node: HTMLElement | null; first: number; last: number; cw: number; now?: number }) {
+export function TimeNav({ part, node, first, last, cw, now, inset = 0 }: {
+  part: "start" | "end"; node: HTMLElement | null; first: number; last: number; cw: number; now?: number;
+  /** Pixels on the right under a drawer (Grid's `endInset`): the hours there do not count as on screen. */
+  inset?: number;
+}) {
   const [edges, setEdges] = useState({ start: true, end: true, side: 0 });
   const nowButton = useRef<HTMLButtonElement>(null);
   const earlier = useRef<HTMLButtonElement>(null);
@@ -452,7 +461,8 @@ export function TimeNav({ part, node, first, last, cw, now }: { part: "start" | 
       const view = gridView(node, first);
       const start = node.scrollLeft <= 1;
       const end = node.scrollLeft + node.clientWidth >= node.scrollWidth - 1;
-      const side = shown === undefined ? 0 : shown < view.first + 0.25 ? -1 : shown > view.first + view.size - 0.25 ? 1 : 0;
+      const size = Math.max(1, view.size - inset / view.cw);
+      const side = shown === undefined ? 0 : shown < view.first + 0.25 ? -1 : shown > view.first + size - 0.25 ? 1 : 0;
       // The Now button goes once now is in view; keep keyboard focus in the row instead of dropping it to the page.
       if (side === 0 && nowButton.current && nowButton.current === document.activeElement && !start) earlier.current?.focus({ preventScroll: true });
       setEdges((e) => (e.start === start && e.end === end && e.side === side ? e : { start, end, side }));
@@ -467,7 +477,7 @@ export function TimeNav({ part, node, first, last, cw, now }: { part: "start" | 
       node.removeEventListener("scroll", queue);
       observer.disconnect();
     };
-  }, [node, first, shown, cw]);
+  }, [node, first, shown, cw, inset]);
 
   const shift = (slots: number) => node && scrollGridTo(node, first, Math.round(gridView(node, first).first) + slots);
 
@@ -796,6 +806,8 @@ export function Grid(props: GridProps) {
       aria-label={`Availability on ${date}. Arrow keys move between slots, Enter selects, Shift and arrows change the length.`}
       aria-rowcount={rows.length}
       className="scroll-thin relative min-h-36 flex-1 overflow-auto overscroll-x-contain bg-surface scroll-pl-[var(--nw)] select-none"
+      // Padding, not a spacer: `clientWidth` includes it, so the slots are not resized, and sticky parts keep clear.
+      style={props.endInset ? { paddingRight: props.endInset, scrollPaddingRight: props.endInset } : undefined}
       onPointerDown={onPointerDown}
       onClick={onClick}
       onKeyDown={onKeyDown}
@@ -805,10 +817,10 @@ export function Grid(props: GridProps) {
       <div className="relative w-max min-w-full">
         <div role="row" className="sticky top-0 z-20 flex border-b border-line-strong bg-surface">
           <div className="sticky left-0 z-10 shrink-0 border-r border-line bg-surface" style={{ width: "var(--nw)" }}>
-            <TimeNav part="start" node={hostNode} first={first} last={last} cw={cw} now={date === clock.today ? clock.minutes / 30 : undefined} />
+            <TimeNav part="start" node={hostNode} first={first} last={last} cw={cw} now={date === clock.today ? clock.minutes / 30 : undefined} inset={props.endInset} />
           </div>
           <TimeRuler first={first} last={last} cw={cw} node={hostNode} need={need} />
-          <TimeNav part="end" node={hostNode} first={first} last={last} cw={cw} />
+          <TimeNav part="end" node={hostNode} first={first} last={last} cw={cw} inset={props.endInset} />
         </div>
 
         {sections.map((section) => (

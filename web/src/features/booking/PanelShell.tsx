@@ -6,7 +6,8 @@ import { IconButton } from "../../ui/kit";
 
 const PLACE: Record<PanelMode, string> = {
   docked: "drawer shrink-0 border-l",
-  // Over the board's right side, which keeps its width; the board's container is `relative`.
+  // Over the right of the board alone, below the filters, which keeps its width; BoardPage puts it in the
+  // board's `relative` area and gives the board as much more room to scroll (Grid's `endInset`).
   drawer: "drawer absolute inset-y-0 right-0 max-w-full border-l shadow-pop",
   sheet: "sheet fixed inset-x-0 bottom-0 max-h-[88dvh] rounded-t-surface border-t pb-[env(safe-area-inset-bottom)] shadow-pop",
 };

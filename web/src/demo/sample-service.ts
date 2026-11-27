@@ -233,10 +233,11 @@ export function createDemoService(options: DemoOptions = {}) {
       return reply(() => {
         const found = roomById(text(q.spaceId));
         if (!found) throw new Error("Room is missing.");
-        const term = text(q.search).toLowerCase();
+        // As src/service.ts: every word, split on spaces and commas, somewhere in the name or email, in any order.
+        const words = text(q.search).toLowerCase().split(/[\s,]+/).filter(Boolean);
         return {
           required: coBookersNeeded(found),
-          matches: DEMO_PEOPLE.filter((p) => !term || `${p.name} ${p.email}`.toLowerCase().includes(term)).map((p) => ({
+          matches: DEMO_PEOPLE.filter((p) => words.every((w) => `${p.name} ${p.email}`.toLowerCase().includes(w))).map((p) => ({
             id: p.id,
             label: `${p.name} <${p.email}>`,
             credits: p.credits,

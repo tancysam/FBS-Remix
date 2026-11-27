@@ -9,7 +9,8 @@ Each release's notes are taken from its section here, so keep the heading as
   a reload. They are kept on this browser for your account only, so someone
   else signing in on it does not see them.
 - Co-booker search finds the words you type in any order: "alex tan" now also
-  finds "TAN DEE ALEX", which FBS on its own leaves out. It shows how many were
+  finds "TAN DEE ALEX", which FBS on its own leaves out, and so does
+  "tan, alex", written the way FBS shows names. It shows how many were
   found and the first 4, with Show all to scroll through the rest. People you
   booked with recently come first, then people whose name has every word you
   typed, then people matched partly through their email.
@@ -36,7 +37,9 @@ Each release's notes are taken from its section here, so keep the heading as
   is room for it.
 - On a half-screen window or a tablet, the booking panel opens over the right
   of the board instead of rising from the bottom and covering it. The board
-  keeps its width, and the time you chose is scrolled to stay in sight. On
+  keeps its width, and the time you chose is scrolled to stay in sight, even
+  late in the day or on Whole day. The filters above the board and the status
+  line below it stay uncovered. On
   wide windows it stays beside the board, and phones keep the bottom sheet.
 
 ## 0.2.0 - 2026-11-23

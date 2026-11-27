@@ -518,4 +518,19 @@ test("a co-booker search of several words finds them in any order", async () => 
   await createService(site.client).coBookers({ ...slot, search: "alex.tan.2026@computing.example.edu", useType: "U1" });
   const last = site.calls.filter((c) => c.endpoint.endsWith(COBOOKERS)).at(-1)!;
   assert.equal(last.body.inputParameters.SearchValue, "alex.tan.2026@computing.example.edu");
+
+  // Written the way FBS shows names, with a comma: the comma only separates words.
+  const comma = await createService(site.client).coBookers({ ...slot, search: "tan, alex", useType: "U1" });
+  assert.equal(site.calls.filter((c) => c.endpoint.endsWith(COBOOKERS)).at(-1)!.body.inputParameters.SearchValue, "alex");
+  assert.deepEqual(comma.matches.map((m) => m.label.split(" (")[0]), ["ALEX KOH", "ALEX TAN BEE", "TAN DEE ALEX"]);
+});
+
+test("a co-booker search never sends FBS a single letter", async () => {
+  const COBOOKERS = "BookingFlow/BookingDetails/ActionGetCoBookerDetailsCS";
+  const site = fakeSite({ [COBOOKERS]: () => ({ GetCoBookerDetailsResponseCS: ok({ List: [] }) }) });
+  const service = createService(site.client);
+  await service.coBookers({ ...slot, search: "a,", useType: "U1" });
+  await service.coBookers({ ...slot, search: "a b", useType: "U1" });
+  const sent = site.calls.filter((c) => c.endpoint.endsWith(COBOOKERS)).map((c) => c.body.inputParameters.SearchValue);
+  assert.deepEqual(sent, ["a,", "a b"], "as typed, each in one request");
 });

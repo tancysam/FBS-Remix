@@ -554,6 +554,7 @@ export function BoardPage({ editor, setEditor, sheet, setSheet }: {
         onOpenRoom={setOpenRoom}
         onRetry={retryRoom}
         focusId={focusId}
+        endInset={covered}
         />
       </>
     );
@@ -599,6 +600,51 @@ export function BoardPage({ editor, setEditor, sheet, setSheet }: {
       onRun={() => setFinderRan(true)}
       draftKey={quick ? "fbs.quick.draft" : undefined}
     />
+  );
+
+  // A drawer covers the board alone, below the filters, so they stay in reach while a booking is open.
+  const drawerOverBoard = panelMode === "drawer" && !quick;
+  const panels = (
+    <>
+      {plan && (
+        <PlanPanel
+          key={plan.map((leg) => `${leg.roomId}@${leg.from}-${leg.to}`).join("|")}
+          legs={plan}
+          date={date}
+          today={clock.today}
+          mode={panelMode}
+          onBooked={() => setBooked(true)}
+          onClose={() => setPlan(null)}
+          onFindRoom={(leg) => {
+            setPlan(null);
+            setParams({ dur: String(leg.to - leg.from), from: String(leg.from), to: String(leg.to) });
+          }}
+        />
+      )}
+      {showBooking && active && selection && (
+        <BookingPanel
+          mode={panelMode}
+          fields={active.fields}
+          onFields={(patch) => setEditor((current) => current && current.date === date && current.selection.roomId === selection.roomId
+            ? { ...current, fields: { ...current.fields, ...patch } } : current)}
+          selection={selection}
+          date={date}
+          today={clock.today}
+          bounds={bounds ?? selection}
+          onChange={setSelection}
+          onBooked={() => {
+            setBooked(true);
+            setReceipt(active);
+            setEditor((current) => current === active ? null : current);
+          }}
+          onClose={() => {
+            // Once the opened room has been booked, it has done its job and goes back to its usual place.
+            if (booked && selection.roomId === focusId) setParams({ focus: undefined });
+            setSelection(null);
+          }}
+        />
+      )}
+    </>
   );
 
   return (
@@ -649,7 +695,10 @@ export function BoardPage({ editor, setEditor, sheet, setSheet }: {
             </Notice>
           </div>
         )}
-        <div className="flex min-h-0 flex-1 flex-col">{content}</div>
+        <div className="relative flex min-h-0 flex-1 flex-col">
+          {content}
+          {drawerOverBoard && panels}
+        </div>
         <footer className="flex shrink-0 flex-col gap-x-3 gap-y-1 border-t border-line bg-surface px-3 py-1.5 sm:px-5 md:flex-row md:items-center">
           <div className="hidden md:block">
             <Legend />
@@ -717,44 +766,7 @@ export function BoardPage({ editor, setEditor, sheet, setSheet }: {
           <Legend />
         </Dialog>
       )}
-      {plan && (
-        <PlanPanel
-          key={plan.map((leg) => `${leg.roomId}@${leg.from}-${leg.to}`).join("|")}
-          legs={plan}
-          date={date}
-          today={clock.today}
-          mode={panelMode}
-          onBooked={() => setBooked(true)}
-          onClose={() => setPlan(null)}
-          onFindRoom={(leg) => {
-            setPlan(null);
-            setParams({ dur: String(leg.to - leg.from), from: String(leg.from), to: String(leg.to) });
-          }}
-        />
-      )}
-      {showBooking && active && selection && (
-        <BookingPanel
-          mode={panelMode}
-          fields={active.fields}
-          onFields={(patch) => setEditor((current) => current && current.date === date && current.selection.roomId === selection.roomId
-            ? { ...current, fields: { ...current.fields, ...patch } } : current)}
-          selection={selection}
-          date={date}
-          today={clock.today}
-          bounds={bounds ?? selection}
-          onChange={setSelection}
-          onBooked={() => {
-            setBooked(true);
-            setReceipt(active);
-            setEditor((current) => current === active ? null : current);
-          }}
-          onClose={() => {
-            // Once the opened room has been booked, it has done its job and goes back to its usual place.
-            if (booked && selection.roomId === focusId) setParams({ focus: undefined });
-            setSelection(null);
-          }}
-        />
-      )}
+      {!drawerOverBoard && panels}
       {openRoom && (
         <RoomDialog
           key={openRoom.id}

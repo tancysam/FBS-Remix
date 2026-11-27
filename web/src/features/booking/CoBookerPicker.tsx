@@ -106,11 +106,10 @@ export function CoBookerPicker({
           />
           {searchText.length >= 2 ? (
             <div className="flex flex-col gap-1">
-              {found.isSuccess && !found.isFetching && matches.length > 0 && (
-                <p className="px-1 text-xs text-ink-3" aria-live="polite">
-                  {matches.length} found
-                </p>
-              )}
+              {/* Always mounted, so a screen reader hears the count each time it changes; only the text comes and goes. */}
+              <p className={clsx("px-1 text-xs text-ink-3", !(found.isSuccess && !found.isFetching && matches.length > 0) && "sr-only")} aria-live="polite">
+                {found.isSuccess && !found.isFetching && matches.length > 0 ? `${matches.length} found` : ""}
+              </p>
               <ul
                 className={clsx("flex flex-col", showAll && "max-h-64 overflow-y-auto rounded-control border border-line p-1")}
                 aria-label="People found"

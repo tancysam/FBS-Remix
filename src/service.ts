@@ -453,9 +453,15 @@ export function createService(client: FbsClient, store?: ListStore) {
       const startTime = time(q.start, "Start time");
       const endTime = time(q.end, "End time");
       // FBS finds the search as one piece of text, so "alex tan" misses "TAN DEE ALEX". Several words are
-      // searched by the longest alone, in one request, and only people whose name or email holds every word are kept.
-      const words = text(q.search).toLowerCase().split(/\s+/).filter(Boolean);
-      const sent = words.length > 1 ? words.reduce((a, b) => (b.length > a.length ? b : a)) : text(q.search);
+      // searched by the longest alone, and only people whose name or email holds every word are kept. Words are split
+      // on commas too, as FBS writes names ("TAN EE, ALEX"). FBS's page asks for no limit and pages the reply
+      // itself, so the one word brings back everyone it matches. A word under 2 letters ("a," or "a b") would bring
+      // back nearly everyone, so then the text is sent as typed.
+      const typed = text(q.search);
+      const parts = typed.split(/[\s,]+/).filter(Boolean);
+      const words = parts.map((w) => w.toLowerCase());
+      const longest = words.length > 1 ? words.reduce((a, b) => (b.length > a.length ? b : a)) : (parts[0] ?? typed);
+      const sent = longest.length >= 2 ? longest : typed;
       return read(async () => {
         const prepared = await prepareBooking(client, { date, spaceId, startTime, endTime });
         const record = buildBookingRecords(prepared, { useType: trimmed(q.useType) })[0]!;
