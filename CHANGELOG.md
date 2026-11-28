@@ -3,15 +3,6 @@
 Each release's notes are taken from its section here, so keep the heading as
 `## <version>`.
 
-## Unreleased
-
-- Answering a booking request no longer shows a note that nothing has been
-  sent yet.
-- Cancelling or changing a booking in My bookings now ends with the same
-  confirmation as making a booking or answering a request.
-- The toolbar menu and the foot of the account panel show which version of
-  FBS Remix you have, in the demo too.
-
 ## 0.2.2 - 2026-11-28
 
 - Recent purposes and co-bookers are remembered again, for your account only.
