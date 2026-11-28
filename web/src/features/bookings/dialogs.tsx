@@ -389,7 +389,19 @@ export function EditDialog({
           <Button variant="primary" data-autofocus onClick={close}>Done</Button>
         ) : (
           <>
-            <Button disabled={sending} onClick={close}>Back</Button>
+            {phase === "preview" ? (
+              <Button
+                disabled={sending}
+                onClick={() => {
+                  run.reset();
+                  setPhase("form");
+                }}
+              >
+                Back to edit
+              </Button>
+            ) : (
+              <Button onClick={close}>Close</Button>
+            )}
             {phase === "form" && (
               <Button
                 variant="primary"
@@ -448,15 +460,14 @@ export function EditDialog({
             {day.isError && (
               <Notice
                 tone="warn"
-                title="Availability unchecked"
+                title={`Could not check when ${b.facility} is free`}
                 action={
                   <Button variant="ghost" size="sm" onClick={() => day.refetch()}>
                     Try again
                   </Button>
                 }
               >
-                Could not check when {b.facility} is free, so start and end cannot be changed. Editing purpose and
-                use type still works.
+                The start and end stay as they are until this loads. You can still change the purpose and use type.
               </Notice>
             )}
             {room && (
@@ -490,7 +501,7 @@ export function EditDialog({
             </Outcome>
             {result["replaced_by"] && (
               <p className="text-[13px] text-ink-2">
-                The booking was re-created as {str((result["replaced_by"] as Rec)["reference"])} — the old reference no longer applies.
+                FBS saved this as a new booking, {str((result["replaced_by"] as Rec)["reference"])}. The old reference no longer works.
               </p>
             )}
           </>

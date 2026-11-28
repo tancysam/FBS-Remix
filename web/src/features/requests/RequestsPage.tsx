@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Check, CircleCheck, Inbox, RefreshCw, X } from "lucide-react";
 import { useMemo, useState } from "react";
-import { api, keys, type Task } from "../../lib/api";
+import { api, ApiError, keys, type Task } from "../../lib/api";
 import { useDebounced, useRefreshAfterChange } from "../../lib/hooks";
 import { useParams } from "../../lib/route";
 import { friendlyDate, sgtNow } from "../../lib/time";
@@ -121,9 +121,21 @@ function RespondDialog({
       refresh();
       toast({ tone: "ok", text: accept ? "Request accepted." : "Request declined." });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Something went wrong.");
+      setError(
+        // A lapsed sign-in keeps its own message, which says to sign in again.
+        err instanceof ApiError && err.writeSent && err.code !== "session"
+          ? "FBS did not say whether your answer arrived. Close this and check Requests: if the request is gone, it went through."
+          : err instanceof Error
+            ? err.message
+            : "Your answer could not be sent. Try again.",
+      );
       setPhase("preview");
     }
+  };
+
+  // While FBS is saving the answer, the dialog stays open: closing it would hide the outcome.
+  const close = () => {
+    if (phase !== "sending") onClose();
   };
 
   const { space, place, date, time, by } = describe(task);
@@ -131,15 +143,17 @@ function RespondDialog({
   return (
     <Dialog
       title={accept ? "Accept request" : "Decline request"}
-      onClose={onClose}
+      onClose={close}
       footer={
         phase === "done" ? (
-          <Button variant="primary" onClick={onClose}>
+          <Button variant="primary" onClick={close}>
             Done
           </Button>
         ) : (
           <>
-            <Button onClick={onClose}>Cancel</Button>
+            <Button disabled={phase === "sending"} onClick={close}>
+              Close
+            </Button>
             <Button
               variant={accept ? "primary" : "danger"}
               busy={phase === "sending"}
@@ -147,7 +161,7 @@ function RespondDialog({
               icon={accept ? <Check className="size-4" /> : <X className="size-4" />}
               onClick={() => void send()}
             >
-              {accept ? "Confirm accept" : "Confirm decline"}
+              {accept ? "Accept request" : "Decline request"}
             </Button>
           </>
         )
@@ -172,8 +186,16 @@ function RespondDialog({
         </div>
         {phase !== "done" && preview.isPending && <Spinner label="Checking what FBS will do…" />}
         {phase !== "done" && preview.isError && (
-          <Notice tone="danger" title="Could not prepare the response">
-            {preview.error.message}
+          <Notice
+            tone="danger"
+            title="Could not check this with FBS"
+            action={
+              <Button size="sm" busy={preview.isFetching} onClick={() => void preview.refetch()}>
+                Try again
+              </Button>
+            }
+          >
+            {preview.error.message} Nothing has been sent.
           </Notice>
         )}
         {phase !== "done" && preview.data && (

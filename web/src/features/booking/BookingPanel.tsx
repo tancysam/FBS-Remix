@@ -381,10 +381,10 @@ export function BookingPanel({ fields, onFields, selection, date, today, bounds,
               </p>
               <div className="mt-2 flex gap-2">
                 <Button size="sm" variant="danger" busy={undo.isPending} onClick={() => undo.mutate()}>
-                  Yes, cancel it
+                  Cancel booking
                 </Button>
                 <Button size="sm" disabled={undo.isPending} onClick={() => undoPreview.reset()}>
-                  Keep it
+                  Keep booking
                 </Button>
               </div>
             </Notice>

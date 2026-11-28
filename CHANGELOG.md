@@ -3,6 +3,16 @@
 Each release's notes are taken from its section here, so keep the heading as
 `## <version>`.
 
+## Unreleased
+
+- Editing a booking: Back to edit on the review now returns to your changes
+  instead of closing the dialog, and Close leaves without saving.
+- Accepting or declining a request: the dialog stays open while FBS saves your
+  answer, the buttons say Accept request and Decline request, and a failed
+  check offers Try again.
+- Clearer wording when a room's free times can't be checked, when FBS saves an
+  edit as a new booking, and on the "Booked by mistake?" cancel buttons.
+
 ## 0.2.2 - 2026-11-28
 
 - Recent purposes and co-bookers are remembered again, for your account only.
