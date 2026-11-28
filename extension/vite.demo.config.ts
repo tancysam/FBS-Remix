@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import tailwindcss from "@tailwindcss/vite";
@@ -6,6 +7,8 @@ import { defineConfig, type Plugin } from "vite";
 import { thirdPartyLicences } from "./licences.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
+/** package.json's version, shown at the foot of the account panel. */
+const { version } = JSON.parse(readFileSync(path.join(here, "..", "package.json"), "utf8")) as { version: string };
 const web = path.join(here, "..", "web");
 const demo = path.join(web, "src", "demo");
 
@@ -42,7 +45,7 @@ export default defineConfig({
   root: web,
   publicDir: false,
   plugins: [react(), tailwindcss(), sampleData(), thirdPartyLicences(["tailwindcss"])],
-  define: { "process.env.NODE_ENV": JSON.stringify("production") },
+  define: { "process.env.NODE_ENV": JSON.stringify("production"), __FBS_REMIX_VERSION__: JSON.stringify(version) },
   build: {
     outDir: path.join(here, "dist", "demo"),
     emptyOutDir: true,

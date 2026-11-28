@@ -202,9 +202,6 @@ function RespondDialog({
             {preview.error.message} Nothing has been sent.
           </Notice>
         )}
-        {!answered && preview.data && (
-          <Notice>Nothing has been sent yet. Your answer goes to FBS when you confirm below.</Notice>
-        )}
         {!answered && (
           <Textarea
             label="Comment (optional)"

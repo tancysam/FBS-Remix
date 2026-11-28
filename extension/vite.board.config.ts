@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import tailwindcss from "@tailwindcss/vite";
@@ -6,6 +7,8 @@ import { defineConfig } from "vite";
 import { thirdPartyLicences } from "./licences.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
+/** package.json's version, shown at the foot of the account panel. */
+const { version } = JSON.parse(readFileSync(path.join(here, "..", "package.json"), "utf8")) as { version: string };
 
 /**
  * Builds the board as ES modules in dist/board/: `main.js`, which exports `mount`, and a file for each part
@@ -17,7 +20,7 @@ export default defineConfig({
   root: path.join(here, "..", "web"),
   publicDir: false,
   plugins: [react(), tailwindcss(), thirdPartyLicences(["tailwindcss"])],
-  define: { "process.env.NODE_ENV": JSON.stringify("production") },
+  define: { "process.env.NODE_ENV": JSON.stringify("production"), __FBS_REMIX_VERSION__: JSON.stringify(version) },
   build: {
     outDir: path.join(here, "dist", "board"),
     emptyOutDir: true,

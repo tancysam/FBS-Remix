@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { CircleCheck } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { api, ApiError, CELL, keys, type MyBooking } from "../../lib/api";
 import { useCloseRef, useRefreshAfterChange } from "../../lib/hooks";
@@ -29,6 +30,19 @@ const whenText = (date: string, start: string, end: string, today: string) =>
 /** What an edit sends. A use type is left out unless one was picked. */
 type Changes = { purpose: string; useType?: string; start: string; end: string };
 
+/** The confirmation a finished change opens with, the same as a new booking's and a request's. */
+function Success({ title, children }: { title: string; children?: ReactNode }) {
+  return (
+    <div className="rise flex flex-col items-center gap-2 rounded-panel bg-ok-soft px-4 py-6 text-center text-ok">
+      <CircleCheck className="size-10" aria-hidden />
+      <h3 className="text-lg font-semibold" role="status">
+        {title}
+      </h3>
+      {children && <div className="text-[13px]">{children}</div>}
+    </div>
+  );
+}
+
 /**
  * Renders the outcome of a confirmed change honestly, including the ambiguous ones. A success says what is now true
  * (`title`, and the booking in `children`), not just that FBS answered.
@@ -38,9 +52,7 @@ function Outcome({ reply, success, title, children }: { reply: Rec; success: Sta
   const message = str(reply["message"]);
   if (success.includes(status)) {
     return (
-      <Notice tone="ok" title={title}>
-        {children}
-      </Notice>
+      <Success title={title}>{children}</Success>
     );
   }
   if (status === "rejected") {
@@ -130,7 +142,6 @@ export function CancelDialog({
   const targets = bookings.filter((b) => ids.includes(b.booking_id));
   const many = ids.length > 1;
   const noun = many ? `${ids.length} bookings` : "booking";
-  const it = many ? "they" : "it";
 
   // The dry run: reads only, so it runs as soon as the dialog opens.
   const preview = useQuery({
@@ -233,7 +244,7 @@ export function CancelDialog({
               placeholder="Why are you cancelling?"
             />
             <p className="text-[13px] text-ink-2">
-              FBS cannot undo a cancellation. Once {it} {many ? "are" : "is"} cancelled, anyone can book {many ? "those times" : "this time"}.
+              You cannot undo this. {many ? "The times are" : "The time is"} open to anyone to book as soon as you cancel.
             </p>
             {sending && (
               <p className="text-[13px] font-medium" role="status">
@@ -277,9 +288,7 @@ function CancelOutcome({ result, targets, today }: { result: Rec; targets: MyBoo
   if (status === "cancelled") {
     return (
       <>
-        <Notice tone="ok" title={many ? `${targets.length} bookings cancelled` : "Booking cancelled"}>
-          <p>Checked My bookings: {many ? "they are" : "it is"} no longer there. The time is open to others now.</p>
-        </Notice>
+        <Success title={many ? `${targets.length} bookings cancelled` : "Booking cancelled"} />
         {cards}
         {fbsSaid}
       </>

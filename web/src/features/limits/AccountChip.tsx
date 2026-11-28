@@ -16,6 +16,7 @@ import {
 } from "../../lib/limits";
 import { type Theme, useTheme } from "../../lib/store";
 import { durationLabel, friendlyDate } from "../../lib/time";
+import { VERSION } from "../../lib/version";
 import { Button, Chip, Kbd, Popover, Segmented, Spinner } from "../../ui/kit";
 
 export const REPO = "https://github.com/tancysam/FBS-Remix";
@@ -217,18 +218,21 @@ export function AccountChip({
             </Button>
           </section>
           <footer className="flex items-center justify-between gap-3 border-t border-line pt-3 text-xs text-ink-3">
-            <p>
-              Made by{" "}
-              <a
-                href="https://github.com/tancysam"
-                target="_blank"
-                rel="noreferrer"
-                className="font-medium text-ink-2 underline underline-offset-2 hover:text-ink active:text-ink"
-              >
-                tancysam<span className="sr-only">, opens GitHub in a new tab</span>
-              </a>{" "}
-              with a healthy dose of procrastination from finals
-            </p>
+            <div className="flex flex-col gap-1">
+              <p>
+                Made by{" "}
+                <a
+                  href="https://github.com/tancysam"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="font-medium text-ink-2 underline underline-offset-2 hover:text-ink active:text-ink"
+                >
+                  tancysam<span className="sr-only">, opens GitHub in a new tab</span>
+                </a>{" "}
+                with a healthy dose of procrastination from finals
+              </p>
+              {VERSION && <p className="tabular-nums">Version {VERSION}</p>}
+            </div>
             <a
               href={REPO}
               target="_blank"

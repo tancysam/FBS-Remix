@@ -205,6 +205,9 @@ The toolbar menu has the same choices:
 - **FBS desktop site** opens https://fbs.intranet.smu.edu.sg/home in a new
   tab. The extension does not run there.
 
+The version of FBS Remix you have is shown at the bottom of the menu, and at
+the foot of the account panel.
+
 ## Safety and privacy
 
 Nothing is sent to FBS until you have seen a review of exactly what will

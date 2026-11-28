@@ -22,6 +22,14 @@ for (const link of document.querySelectorAll("a")) {
   });
 }
 
+// The build writes package.json's version into the manifest.
+const version = chrome.runtime.getManifest().version;
+if (version) {
+  const line = document.getElementById("version");
+  line.textContent = `Version ${version}`;
+  line.hidden = false;
+}
+
 const autoOpen = document.getElementById("auto-open");
 const hint = document.getElementById("auto-open-hint");
 const HINT = hint.textContent;
