@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, keys } from "./api";
 import { sgtNow } from "./time";
 
@@ -63,4 +63,15 @@ export function useMediaQuery(query: string): boolean {
     return () => media.removeEventListener("change", onChange);
   }, [query]);
   return matches;
+}
+
+/**
+ * `useModal` registers a dialog's close handler once, so Escape keeps the first `onClose`
+ * it saw, which predates any later state such as a send in progress or its result. Route
+ * through a ref so every close path (Escape, backdrop, X, Done) sees the latest state.
+ */
+export function useCloseRef(close: () => void) {
+  const ref = useRef(close);
+  ref.current = close;
+  return () => ref.current();
 }

@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useRef, useState, type ReactNode } from "react";
-import { api, CELL, keys, type MyBooking } from "../../lib/api";
-import { useRefreshAfterChange } from "../../lib/hooks";
+import { useState, type ReactNode } from "react";
+import { api, ApiError, CELL, keys, type MyBooking } from "../../lib/api";
+import { useCloseRef, useRefreshAfterChange } from "../../lib/hooks";
 import { credits as creditText } from "../../lib/format";
 import { goToHash, hrefFor } from "../../lib/route";
 import { friendlyDate, indexToTime, longDate, timeToIndex } from "../../lib/time";
@@ -19,20 +19,12 @@ type Phase = "form" | "preview" | "done";
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : "Something went wrong. Try again.");
 
+/** The change was sent but FBS gave no clear answer, so it may have gone through and must not be offered again. */
+const unsureWrite = (err: unknown) => err instanceof ApiError && err.writeSent;
+
 /** "Wed 25 Nov, 10:30 – 13:30", or just the times when the date is missing. */
 const whenText = (date: string, start: string, end: string, today: string) =>
   `${date ? `${friendlyDate(date, today)}, ` : ""}${start} – ${end}`;
-
-/**
- * `useModal` registers the close handler once, so Escape keeps the first `onClose`
- * it saw — which predates the confirm result. Route through a ref so every close
- * path (Escape, backdrop, X, Done) sees the latest state.
- */
-function useCloseRef(close: () => void) {
-  const ref = useRef(close);
-  ref.current = close;
-  return () => ref.current();
-}
 
 /**
  * Renders the outcome of a confirmed change honestly, including the ambiguous ones. A success says what is now true
@@ -154,7 +146,11 @@ export function CancelDialog({
       // My bookings behind the dialog catches up now, not only after Done.
       refresh();
     },
+    onError: (err) => {
+      if (unsureWrite(err)) refresh();
+    },
   });
+  const unsure = unsureWrite(run.error);
   // While FBS is cancelling, the dialog stays open: closing it would hide the answer.
   const sending = run.isPending;
 
@@ -193,16 +189,18 @@ export function CancelDialog({
           <Button variant="primary" data-autofocus onClick={close}>Done</Button>
         ) : (
           <>
-            <Button disabled={sending} onClick={close}>Keep {noun}</Button>
-            <Button
-              variant="danger"
-              data-autofocus
-              disabled={!preview.isSuccess}
-              busy={sending}
-              onClick={() => run.mutate(reason.trim())}
-            >
-              Cancel {noun}
-            </Button>
+            <Button disabled={sending} onClick={close}>{unsure ? "Close" : `Keep ${noun}`}</Button>
+            {!unsure && (
+              <Button
+                variant="danger"
+                data-autofocus
+                disabled={!preview.isSuccess}
+                busy={sending}
+                onClick={() => run.mutate(reason.trim())}
+              >
+                Cancel {noun}
+              </Button>
+            )}
           </>
         )
       }
@@ -240,7 +238,7 @@ export function CancelDialog({
               </p>
             )}
             {run.isError && (
-              <Notice tone="danger" title="The cancel did not go through">
+              <Notice tone="danger" title={unsure ? "FBS did not say whether it cancelled" : "The cancel did not go through"}>
                 {errorText(run.error)}
               </Notice>
             )}
@@ -332,6 +330,7 @@ export function EditDialog({
   // The exact changes FBS previewed; the confirm sends these, not live form state.
   const [draft, setDraft] = useState<{ purpose: string; useType: string; start: string; end: string } | null>(null);
 
+  const refresh = useRefreshAfterChange();
   const run = useMutation({
     mutationFn: (v: { confirm: boolean; changes: { purpose: string; useType: string; start: string; end: string } }) =>
       api.edit(b.booking_id, v.changes, v.confirm),
@@ -342,7 +341,12 @@ export function EditDialog({
         setPhase("preview");
       }
     },
+    onError: (err) => {
+      if (unsureWrite(err)) refresh();
+    },
   });
+  // Only a confirm is a write, so only a confirm can end here.
+  const unsure = unsureWrite(run.error);
 
   // The room's day on the board, so times stay inside the free stretch around
   // this booking (its own slots count as free) and conflicts are impossible.
@@ -389,7 +393,19 @@ export function EditDialog({
           <Button variant="primary" data-autofocus onClick={close}>Done</Button>
         ) : (
           <>
-            <Button disabled={sending} onClick={close}>Back</Button>
+            {phase === "preview" && !unsure ? (
+              <Button
+                disabled={sending}
+                onClick={() => {
+                  run.reset();
+                  setPhase("form");
+                }}
+              >
+                Back to edit
+              </Button>
+            ) : (
+              <Button onClick={close}>Close</Button>
+            )}
             {phase === "form" && (
               <Button
                 variant="primary"
@@ -405,7 +421,7 @@ export function EditDialog({
                 Review changes
               </Button>
             )}
-            {phase === "preview" && draft && (
+            {phase === "preview" && draft && !unsure && (
               <Button
                 variant="primary"
                 data-autofocus
@@ -448,15 +464,14 @@ export function EditDialog({
             {day.isError && (
               <Notice
                 tone="warn"
-                title="Availability unchecked"
+                title={`Could not check when ${b.facility} is free`}
                 action={
                   <Button variant="ghost" size="sm" onClick={() => day.refetch()}>
                     Try again
                   </Button>
                 }
               >
-                Could not check when {b.facility} is free, so start and end cannot be changed. Editing purpose and
-                use type still works.
+                The start and end stay as they are until this loads. You can still change the purpose and use type.
               </Notice>
             )}
             {room && (
@@ -490,12 +505,16 @@ export function EditDialog({
             </Outcome>
             {result["replaced_by"] && (
               <p className="text-[13px] text-ink-2">
-                The booking was re-created as {str((result["replaced_by"] as Rec)["reference"])} — the old reference no longer applies.
+                FBS saved this as a new booking, {str((result["replaced_by"] as Rec)["reference"])}. The old reference no longer works.
               </p>
             )}
           </>
         )}
-        {run.isError && <Notice tone="danger">{errorText(run.error)}</Notice>}
+        {run.isError && (
+          <Notice tone="danger" title={unsure ? "FBS did not say whether it saved the change" : undefined}>
+            {errorText(run.error)}
+          </Notice>
+        )}
       </div>
     </Dialog>
   );
