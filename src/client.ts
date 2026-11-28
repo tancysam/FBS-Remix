@@ -35,8 +35,7 @@ export class SignInRequired extends SessionError {}
 
 export const LOGIN_HINT = "Sign in on the FBS page, then try again.";
 /** FBS still has a sign-in cookie but no longer names the account, and its page holds no token the board can use. */
-export const NO_ACCOUNT =
-  "FBS no longer says who is signed in. On the FBS page, log out and sign in again, then try again.";
+export const NO_ACCOUNT = `FBS no longer says who is signed in. ${LOGIN_HINT}`;
 export const ACCOUNT_CHANGED = "The FBS account in this browser changed. Reload the page to use the new account.";
 /** The only sign-in left is one the board cannot show belongs to the account this page started with. */
 export const ACCOUNT_UNCONFIRMED = "FBS no longer confirms which account is signed in. Reload the page, then try again.";
