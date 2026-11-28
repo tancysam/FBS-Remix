@@ -165,7 +165,7 @@ most used room type. Its panel shows your account and e-credits, a bar for each
 room type booked on the chosen day, the types you have not touched with their
 whole allowance, and the app's settings: theme, keyboard shortcuts and the
 original site. Choose **Demo** in this panel to open the practice board in a
-new tab.
+new tab. The version of FBS Remix you have is shown at the foot of the panel.
 
 Each room type has its own daily allowance, and bookings add up across every
 room of that type. Only bookings you make count: one you were added to as a
@@ -204,9 +204,6 @@ The toolbar menu has the same choices:
   it is already on FBS.
 - **FBS desktop site** opens https://fbs.intranet.smu.edu.sg/home in a new
   tab. The extension does not run there.
-
-The version of FBS Remix you have is shown at the bottom of the menu, and at
-the foot of the account panel.
 
 ## Safety and privacy
 
