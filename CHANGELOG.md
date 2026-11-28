@@ -12,6 +12,11 @@ Each release's notes are taken from its section here, so keep the heading as
   check offers Try again.
 - Clearer wording when a room's free times can't be checked, when FBS saves an
   edit as a new booking, and on the "Booked by mistake?" cancel buttons.
+- Escape or a click outside no longer closes the request dialog while FBS is
+  saving your answer.
+- When FBS does not say whether an answer, edit or cancel went through, the
+  dialog no longer offers to send it again. It only offers Close, and the list
+  behind it refreshes so you can see what happened.
 
 ## 0.2.2 - 2026-11-28
 

@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Check, CircleCheck, Inbox, RefreshCw, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { api, ApiError, keys, type Task } from "../../lib/api";
-import { useDebounced, useRefreshAfterChange } from "../../lib/hooks";
+import { useCloseRef, useDebounced, useRefreshAfterChange } from "../../lib/hooks";
 import { useParams } from "../../lib/route";
 import { friendlyDate, sgtNow } from "../../lib/time";
 import { Button, Dialog, EmptyState, Notice, SearchField, Spinner, Textarea, useToast } from "../../ui/kit";
@@ -98,7 +98,8 @@ function RespondDialog({
   const toast = useToast();
   const refresh = useRefreshAfterChange();
   const [comments, setComments] = useState("");
-  const [phase, setPhase] = useState<"preview" | "sending" | "done">("preview");
+  // "unsure": the answer was sent but FBS did not say whether it arrived, so it is never offered again.
+  const [phase, setPhase] = useState<"preview" | "sending" | "done" | "unsure">("preview");
   const [error, setError] = useState<string | null>(null);
   const accept = action === "confirm";
 
@@ -121,6 +122,7 @@ function RespondDialog({
       refresh();
       toast({ tone: "ok", text: accept ? "Request accepted." : "Request declined." });
     } catch (err) {
+      const sent = err instanceof ApiError && err.writeSent;
       setError(
         // A lapsed sign-in keeps its own message, which says to sign in again.
         err instanceof ApiError && err.writeSent && err.code !== "session"
@@ -129,14 +131,16 @@ function RespondDialog({
             ? err.message
             : "Your answer could not be sent. Try again.",
       );
-      setPhase("preview");
+      setPhase(sent ? "unsure" : "preview");
+      if (sent) refresh();
     }
   };
 
   // While FBS is saving the answer, the dialog stays open: closing it would hide the outcome.
-  const close = () => {
+  const close = useCloseRef(() => {
     if (phase !== "sending") onClose();
-  };
+  });
+  const answered = phase === "done" || phase === "unsure";
 
   const { space, place, date, time, by } = describe(task);
 
@@ -145,9 +149,9 @@ function RespondDialog({
       title={accept ? "Accept request" : "Decline request"}
       onClose={close}
       footer={
-        phase === "done" ? (
+        answered ? (
           <Button variant="primary" onClick={close}>
-            Done
+            {phase === "done" ? "Done" : "Close"}
           </Button>
         ) : (
           <>
@@ -184,8 +188,8 @@ function RespondDialog({
             Asked by <span className="font-medium text-ink">{by || "someone"}</span>
           </p>
         </div>
-        {phase !== "done" && preview.isPending && <Spinner label="Checking what FBS will do…" />}
-        {phase !== "done" && preview.isError && (
+        {!answered && preview.isPending && <Spinner label="Checking what FBS will do…" />}
+        {!answered && preview.isError && (
           <Notice
             tone="danger"
             title="Could not check this with FBS"
@@ -198,10 +202,10 @@ function RespondDialog({
             {preview.error.message} Nothing has been sent.
           </Notice>
         )}
-        {phase !== "done" && preview.data && (
+        {!answered && preview.data && (
           <Notice>Nothing has been sent yet. Your answer goes to FBS when you confirm below.</Notice>
         )}
-        {phase !== "done" && (
+        {!answered && (
           <Textarea
             label="Comment (optional)"
             hint="Sent to the requester"
