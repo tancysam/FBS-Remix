@@ -199,6 +199,14 @@ export function createDemoService(options: DemoOptions = {}) {
       return reply(() => need(text(bookingId)).space_id);
     },
 
+    /** What the edit form chooses from: the room and the use types, with the booking's own. */
+    async bookingEditChoices(bookingId: string, _priority?: unknown) {
+      return reply(() => {
+        const b = need(text(bookingId));
+        return { room: b.space_id, use_type: USE_TYPES.find((u) => u.name === b.use_type)?.id ?? "", use_types: USE_TYPES.map((u) => ({ ...u })) };
+      });
+    },
+
     /** The co-bookers of one booking. The booking rows already carry them here. */
     async bookingCoBookers(bookingId: string, _priority?: unknown) {
       return reply(() => [...need(text(bookingId)).co_bookers]);

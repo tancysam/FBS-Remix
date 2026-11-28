@@ -134,6 +134,14 @@ export interface MyBooking {
   booked_by: string;
 }
 
+/** What the edit form chooses from, as FBS's own edit page loads it. */
+export interface BookingEditChoices {
+  room: string;
+  /** The booking's use type ID now. */
+  use_type: string;
+  use_types: Option[];
+}
+
 export interface CoBooker {
   id: string;
   label: string;
@@ -190,8 +198,29 @@ async function oneAtATime<T>(send: () => Promise<T>): Promise<T> {
   });
 }
 
+/** Where FBS's own page keeps its client variables. The board's frame shares the page's storage. */
+const FBS_VARS = "$OS_Users$FBSMobile_UI$ClientVars$";
+
+/** The sign-in FBS's own page saved, read only when FBS no longer names the account (see `savedSignIn`). */
+function savedSignIn() {
+  try {
+    const clientToken = localStorage.getItem(FBS_VARS + "ClientToken");
+    if (!clientToken) return undefined;
+    return {
+      clientToken,
+      userType: localStorage.getItem(FBS_VARS + "UserType") ?? "",
+      allowedMenus: localStorage.getItem(FBS_VARS + "AllowedMenus") ?? "",
+      // What FBS's own page sends as Username with every request.
+      username: localStorage.getItem(FBS_VARS + "Username") ?? "",
+    };
+  } catch {
+    return undefined;
+  }
+}
+
 export const client = new FbsClient({
   cookies: () => document.cookie,
+  savedSignIn,
   gate: oneAtATime,
   fetch: async (input, init) => {
     try {
@@ -286,6 +315,8 @@ export const api = {
   schedule: (date: string, ids: string[], fresh = false, priority?: Priority | (() => Priority), signal?: AbortSignal) =>
     run<ScheduleReply>(() => service.schedule(date, ids, fresh, priority, signal)),
   bookingRoom: (bookingId: string, priority?: Priority) => run<string>(() => service.bookingRoom(bookingId, priority)),
+  bookingEditChoices: (bookingId: string, priority?: Priority) =>
+    run<BookingEditChoices>(() => service.bookingEditChoices(bookingId, priority)),
   bookingCoBookers: (bookingId: string, priority?: Priority) => run<string[]>(() => service.bookingCoBookers(bookingId, priority)),
   coBookers: (q: { spaceId: string; date: string; start: string; end: string; search: string; useType?: string }) =>
     run<{ required: number; matches: CoBooker[] }>(() => service.coBookers(q)),
@@ -314,6 +345,7 @@ export const keys = {
   weekDay: (id: string, date: string) => ["schedule", "week", id, date] as const,
   /** The day of a booking's room, for moving it. Starts with "schedule" so it refreshes with the rest. */
   bookingDay: (bookingId: string, date: string) => ["schedule", "booking", bookingId, date] as const,
+  bookingEditChoices: (bookingId: string) => ["bookings", "edit-choices", bookingId] as const,
   bookings: (search = "") => ["bookings", search] as const,
   /** Starts with "bookings" so it refreshes with them after any change. */
   bookingCoBookers: (bookingId: string) => ["bookings", "co-bookers", bookingId] as const,

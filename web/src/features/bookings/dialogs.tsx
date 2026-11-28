@@ -1,8 +1,8 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CircleCheck } from "lucide-react";
-import { useRef, useState, type ReactNode } from "react";
-import { api, CELL, keys, type MyBooking } from "../../lib/api";
-import { useRefreshAfterChange } from "../../lib/hooks";
+import { useState, type ReactNode } from "react";
+import { api, ApiError, CELL, keys, type MyBooking } from "../../lib/api";
+import { useCloseRef, useRefreshAfterChange } from "../../lib/hooks";
 import { credits as creditText } from "../../lib/format";
 import { goToHash, hrefFor } from "../../lib/route";
 import { friendlyDate, indexToTime, longDate, timeToIndex } from "../../lib/time";
@@ -20,20 +20,15 @@ type Phase = "form" | "preview" | "done";
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : "Something went wrong. Try again.");
 
+/** The change was sent but FBS gave no clear answer, so it may have gone through and must not be offered again. */
+const unsureWrite = (err: unknown) => err instanceof ApiError && err.writeSent;
+
 /** "Wed 25 Nov, 10:30 – 13:30", or just the times when the date is missing. */
 const whenText = (date: string, start: string, end: string, today: string) =>
   `${date ? `${friendlyDate(date, today)}, ` : ""}${start} – ${end}`;
 
-/**
- * `useModal` registers the close handler once, so Escape keeps the first `onClose`
- * it saw — which predates the confirm result. Route through a ref so every close
- * path (Escape, backdrop, X, Done) sees the latest state.
- */
-function useCloseRef(close: () => void) {
-  const ref = useRef(close);
-  ref.current = close;
-  return () => ref.current();
-}
+/** What an edit sends. A use type is left out unless one was picked. */
+type Changes = { purpose: string; useType?: string; start: string; end: string };
 
 /** The confirmation a finished change opens with, the same as a new booking's and a request's. */
 function Success({ title, children }: { title: string; children?: ReactNode }) {
@@ -165,7 +160,11 @@ export function CancelDialog({
       // My bookings behind the dialog catches up now, not only after Done.
       refresh();
     },
+    onError: (err) => {
+      if (unsureWrite(err)) refresh();
+    },
   });
+  const unsure = unsureWrite(run.error);
   // While FBS is cancelling, the dialog stays open: closing it would hide the answer.
   const sending = run.isPending;
 
@@ -204,16 +203,18 @@ export function CancelDialog({
           <Button variant="primary" data-autofocus onClick={close}>Done</Button>
         ) : (
           <>
-            <Button disabled={sending} onClick={close}>Keep {noun}</Button>
-            <Button
-              variant="danger"
-              data-autofocus
-              disabled={!preview.isSuccess}
-              busy={sending}
-              onClick={() => run.mutate(reason.trim())}
-            >
-              Cancel {noun}
-            </Button>
+            <Button disabled={sending} onClick={close}>{unsure ? "Close" : `Keep ${noun}`}</Button>
+            {!unsure && (
+              <Button
+                variant="danger"
+                data-autofocus
+                disabled={!preview.isSuccess}
+                busy={sending}
+                onClick={() => run.mutate(reason.trim())}
+              >
+                Cancel {noun}
+              </Button>
+            )}
           </>
         )
       }
@@ -251,7 +252,7 @@ export function CancelDialog({
               </p>
             )}
             {run.isError && (
-              <Notice tone="danger" title="The cancel did not go through">
+              <Notice tone="danger" title={unsure ? "FBS did not say whether it cancelled" : "The cancel did not go through"}>
                 {errorText(run.error)}
               </Notice>
             )}
@@ -332,17 +333,19 @@ export function EditDialog({
   onDone: OnDone;
 }) {
   const [purpose, setPurpose] = useState(b.purpose);
-  const [useType, setUseType] = useState(b.use_type);
+  // Null until a use type is picked: the booking keeps the one it has.
+  const [pickedUseType, setPickedUseType] = useState<string | null>(null);
   const [start, setStart] = useState(b.start);
   const [end, setEnd] = useState(b.end);
   const [phase, setPhase] = useState<Phase>("form");
   const [preview, setPreview] = useState<Rec | null>(null);
   const [result, setResult] = useState<Rec | null>(null);
   // The exact changes FBS previewed; the confirm sends these, not live form state.
-  const [draft, setDraft] = useState<{ purpose: string; useType: string; start: string; end: string } | null>(null);
+  const [draft, setDraft] = useState<Changes | null>(null);
 
+  const refresh = useRefreshAfterChange();
   const run = useMutation({
-    mutationFn: (v: { confirm: boolean; changes: { purpose: string; useType: string; start: string; end: string } }) =>
+    mutationFn: (v: { confirm: boolean; changes: Changes }) =>
       api.edit(b.booking_id, v.changes, v.confirm),
     onSuccess: (reply, v) => {
       if (v.confirm) setPhase("done");
@@ -351,15 +354,27 @@ export function EditDialog({
         setPhase("preview");
       }
     },
+    onError: (err) => {
+      if (unsureWrite(err)) refresh();
+    },
   });
+  // Only a confirm is a write, so only a confirm can end here.
+  const unsure = unsureWrite(run.error);
 
   // The room's day on the board, so times stay inside the free stretch around
   // this booking (its own slots count as free) and conflicts are impossible.
-  // My Bookings rows can come without the room's id; FBS's edit record has it.
+  // My Bookings rows can come without the room's id; FBS's edit record has it,
+  // with the use types its own edit page offers, so that record is read once for both.
+  const queryClient = useQueryClient();
+  const choicesQuery = {
+    queryKey: keys.bookingEditChoices(b.booking_id),
+    queryFn: () => api.bookingEditChoices(b.booking_id, "visible"),
+  };
+  const choices = useQuery(choicesQuery);
   const day = useQuery({
     queryKey: keys.bookingDay(b.booking_id, b.date),
     queryFn: async () => {
-      const roomId = b.space_id || (await api.bookingRoom(b.booking_id, "visible"));
+      const roomId = b.space_id || (await queryClient.ensureQueryData(choicesQuery)).room || (await api.bookingRoom(b.booking_id, "visible"));
       return api.schedule(b.date, [roomId], false, "visible");
     },
   });
@@ -379,7 +394,15 @@ export function EditDialog({
   const endOptions = Array.from({ length: Math.max(0, hi - timeToIndex(start)) }, (_, k) => timeToIndex(start) + 1 + k);
   const boundary = (i: number) => (i >= 48 ? "24:00" : indexToTime(i));
 
-  const changed = purpose.trim() !== b.purpose || useType.trim() !== b.use_type || start !== b.start || end !== b.end;
+  const currentUseType = choices.data?.use_type ?? "";
+  const useType = pickedUseType ?? currentUseType;
+  const useTypes = choices.data?.use_types ?? [];
+  // A use type FBS no longer offers is still shown as the booking's own, so the field never looks empty.
+  const useTypeOptions =
+    currentUseType && !useTypes.some((u) => u.id === currentUseType) ? [{ id: currentUseType, name: b.use_type || currentUseType }, ...useTypes] : useTypes;
+  const useTypeChanged = pickedUseType !== null && pickedUseType !== currentUseType;
+
+  const changed = purpose.trim() !== b.purpose || useTypeChanged || start !== b.start || end !== b.end;
   const invalid = !purpose.trim() ? "Give a purpose." : end <= start ? "End time must be after the start time." : "";
 
   // While FBS is saving, the dialog stays open: closing it would skip the outcome and the refresh of My bookings.
@@ -398,7 +421,19 @@ export function EditDialog({
           <Button variant="primary" data-autofocus onClick={close}>Done</Button>
         ) : (
           <>
-            <Button disabled={sending} onClick={close}>Back</Button>
+            {phase === "preview" && !unsure ? (
+              <Button
+                disabled={sending}
+                onClick={() => {
+                  run.reset();
+                  setPhase("form");
+                }}
+              >
+                Back to edit
+              </Button>
+            ) : (
+              <Button onClick={close}>Close</Button>
+            )}
             {phase === "form" && (
               <Button
                 variant="primary"
@@ -406,7 +441,8 @@ export function EditDialog({
                 busy={run.isPending}
                 disabled={!changed || Boolean(invalid)}
                 onClick={() => {
-                  const changes = { purpose: purpose.trim(), useType: useType.trim(), start, end };
+                  // Only a use type that was picked is sent, by its ID, so FBS never has to guess from a name.
+                  const changes: Changes = { purpose: purpose.trim(), useType: useTypeChanged ? useType : undefined, start, end };
                   setDraft(changes);
                   run.mutate({ confirm: false, changes });
                 }}
@@ -414,7 +450,7 @@ export function EditDialog({
                 Review changes
               </Button>
             )}
-            {phase === "preview" && draft && (
+            {phase === "preview" && draft && !unsure && (
               <Button
                 variant="primary"
                 data-autofocus
@@ -457,15 +493,14 @@ export function EditDialog({
             {day.isError && (
               <Notice
                 tone="warn"
-                title="Availability unchecked"
+                title={`Could not check when ${b.facility} is free`}
                 action={
                   <Button variant="ghost" size="sm" onClick={() => day.refetch()}>
                     Try again
                   </Button>
                 }
               >
-                Could not check when {b.facility} is free, so start and end cannot be changed. Editing purpose and
-                use type still works.
+                The start and end stay as they are until this loads. You can still change the purpose and use type.
               </Notice>
             )}
             {room && (
@@ -474,7 +509,19 @@ export function EditDialog({
               </p>
             )}
             <Input label="Purpose" value={purpose} onChange={(e) => setPurpose(e.target.value)} />
-            <Input label="Use type" hint="Name or ID, e.g. Academic - Self Study" value={useType} onChange={(e) => setUseType(e.target.value)} />
+            <Select
+              label="Use type"
+              value={useType}
+              disabled={!choices.data || useTypeOptions.length === 0}
+              hint={choices.isError ? "Could not load the use types from FBS, so this stays as it is. Close and reopen to try again." : undefined}
+              placeholder="Choose one"
+              options={
+                choices.data
+                  ? useTypeOptions.map((u) => ({ value: u.id, label: u.name }))
+                  : [{ value: "", label: choices.isPending ? "Loading…" : b.use_type || "Not set" }]
+              }
+              onChange={setPickedUseType}
+            />
             {invalid && <Notice tone="warn">{invalid}</Notice>}
           </>
         )}
@@ -499,12 +546,16 @@ export function EditDialog({
             </Outcome>
             {result["replaced_by"] && (
               <p className="text-[13px] text-ink-2">
-                The booking was re-created as {str((result["replaced_by"] as Rec)["reference"])} — the old reference no longer applies.
+                FBS saved this as a new booking, {str((result["replaced_by"] as Rec)["reference"])}. The old reference no longer works.
               </p>
             )}
           </>
         )}
-        {run.isError && <Notice tone="danger">{errorText(run.error)}</Notice>}
+        {run.isError && (
+          <Notice tone="danger" title={unsure ? "FBS did not say whether it saved the change" : undefined}>
+            {errorText(run.error)}
+          </Notice>
+        )}
       </div>
     </Dialog>
   );

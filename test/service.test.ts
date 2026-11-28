@@ -31,7 +31,7 @@ test("session reports the signed-in user, credits and clock", async () => {
 
 test("a session recheck stops using the cached identity after sign-out or an account switch", async () => {
   for (const [next, message] of [
-    ["", /session expired or is not signed in/],
+    ["", /no longer says who is signed in/],
     ["someone.else", /account in this browser changed/],
   ] as const) {
     let username = "jane.2024";
