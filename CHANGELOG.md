@@ -3,13 +3,6 @@
 Each release's notes are taken from its section here, so keep the heading as
 `## <version>`.
 
-## Unreleased
-
-- When a new booking overlaps one someone else made and added you to, the
-  booking panel says you are a co-booker then, names who booked it, and notes
-  it does not count toward your limits. Your own overlapping booking is shown
-  first when there are both.
-
 ## 0.2.2 - 2026-11-28
 
 - Recent purposes and co-bookers are remembered again, for your account only.
