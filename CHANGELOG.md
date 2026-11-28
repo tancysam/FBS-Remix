@@ -3,14 +3,6 @@
 Each release's notes are taken from its section here, so keep the heading as
 `## <version>`.
 
-## Unreleased
-
-- The board no longer asks you to sign in while the FBS page shows you as
-  signed in. When FBS stops saying who is signed in, the board uses the
-  sign-in the FBS page itself saved, for as long as FBS accepts it, and only
-  if it belongs to the account the board started with. If someone else signs
-  in on the browser, the board stops booking changes and asks you to reload.
-
 ## 0.2.2 - 2026-11-28
 
 - Recent purposes and co-bookers are remembered again, for your account only.
