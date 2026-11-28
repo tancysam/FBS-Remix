@@ -240,10 +240,13 @@ export function BookingPanel({ fields, onFields, selection, date, today, bounds,
   }, [options, useType, lastUseType, onFields]);
 
   // Booking two places at once is almost always a slip, so say so before the review step.
+  // A booking someone else made and added you to is still a clash, but it is not yours and uses none of your
+  // limits, so say whose it is. Your own clash is the likelier slip, so it is the one shown when there are both.
   const mine = useQuery({ queryKey: keys.bookings(), queryFn: () => api.bookings(), staleTime: 60_000 });
-  const clash = step === "done" ? undefined : mine.data?.bookings.find(
+  const clashes = step === "done" ? [] : (mine.data?.bookings ?? []).filter(
     (b) => b.date === date && !/cancel|withdraw|reject/i.test(b.status) && timeToIndex(b.start) < to && timeToIndex(b.end) > from,
   );
+  const clash = clashes.find((b) => !b.co_booker) ?? clashes[0];
   const fee = Number(line?.fee);
   // An empty balance means FBS did not report one, not that it is zero.
   const credits = session.data?.credits ? Number(session.data.credits) : NaN;
@@ -480,9 +483,15 @@ export function BookingPanel({ fields, onFields, selection, date, today, bounds,
           />
         )}
 
-        {clash && (
+        {clash && !clash.co_booker && (
           <Notice tone="warn" title="You already have a booking at this time">
             {clash.facility}, {clash.start} to {clash.end}. You can still book this one too.
+          </Notice>
+        )}
+        {clash?.co_booker && (
+          <Notice tone="warn" title="You're a co-booker at this time">
+            {clash.booked_by || "Someone else"} booked {clash.facility}, {clash.start} to {clash.end}, and added you. It
+            doesn't count toward your limits. You can still book this one.
           </Notice>
         )}
 
