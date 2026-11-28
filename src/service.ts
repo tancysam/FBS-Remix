@@ -10,6 +10,7 @@ import {
   editBooking,
   getAnnouncements,
   getBookingCoBookers,
+  getBookingEditChoices,
   getBookingRoom,
   getCredits,
   getFacilityDetails,
@@ -425,6 +426,17 @@ export function createService(client: FbsClient, store?: ListStore) {
       if (hit) return hit.value;
       const value = await read(() => getBookingRoom(client, id), priority);
       bookingRooms.set(id, value);
+      return value;
+    },
+
+    /**
+     * The room and use types for editing one of your bookings. Not cached: an edit can change them. The room is
+     * kept for `bookingRoom`, so the edit form does not read the same record twice.
+     */
+    async bookingEditChoices(bookingId: string, priority: Priority = "visible") {
+      const id = need(bookingId, "Booking");
+      const value = await read(() => getBookingEditChoices(client, id), priority);
+      if (value.room) bookingRooms.set(id, value.room);
       return value;
     },
 

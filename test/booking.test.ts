@@ -158,6 +158,24 @@ test("a booking's room comes from FBS's edit record, once per booking", async ()
   await assert.rejects(getBookingRoom(blank.client, "SB1"), /which room/);
 });
 
+test("the edit form's use types come from FBS's edit record, which also gives the room", async () => {
+  const { client, count } = writeSite({
+    [EDIT + "DataActionFetchSpaceBookingValues"]: () => ({ EditResponseOut: ok({
+      CalendarProcessModels: { List: [editModel] },
+      UseTypeList: { List: [opt("U1", "Project Discussion"), opt("U2", "Academic - Self Study")] },
+    }) }),
+  });
+  const service = createService(client);
+  assert.deepEqual(await service.bookingEditChoices("SB1"), {
+    room: "SP1",
+    use_type: "U1",
+    use_types: [{ id: "U1", name: "Project Discussion" }, { id: "U2", name: "Academic - Self Study" }],
+  });
+  assert.equal(await service.bookingRoom("SB1"), "SP1");
+  assert.equal(count(EDIT + "DataActionFetchSpaceBookingValues"), 1);
+  assert.equal(count(EDIT + "ActionMyBookingsUpdateCS"), 0);
+});
+
 test("missing bookings, form records and tasks fail without writes", async () => {
   await assert.rejects(editBooking(writeSite().client, { bookingId: "missing" }), /not in your current bookings/);
   await assert.rejects(editBooking(writeSite({ [EDIT + "DataActionFetchSpaceBookingValues"]: () => ({ EditResponseOut: ok({ CalendarProcessModels: { List: [] } }) }) }).client, { bookingId: "SB1" }), /no single booking/);

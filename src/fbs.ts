@@ -984,6 +984,25 @@ export async function getBookingRoom(client: FbsClient, bookingId: string): Prom
   return room;
 }
 
+export interface BookingEditChoices {
+  /** The booking's room. Empty when FBS did not say. */
+  room: string;
+  /** The booking's use type ID now. */
+  use_type: string;
+  /** The use types FBS's own edit page offers for this booking. */
+  use_types: Option[];
+}
+
+/** What the edit form chooses from, read the way FBS's own edit page loads it. Sends no change. */
+export async function getBookingEditChoices(client: FbsClient, bookingId: string): Promise<BookingEditChoices> {
+  const { result, current } = await editRecord(client, bookingId);
+  return {
+    room: str(current["SpaceID"]),
+    use_type: str(current["UseType"]),
+    use_types: bookingOptions({ result, models: [current] }).use_types,
+  };
+}
+
 /**
  * Who a booking's co-bookers are. My Bookings rows come with an empty co-booker list, but the edit record
  * has it, as FBS's own edit and details pages show.
