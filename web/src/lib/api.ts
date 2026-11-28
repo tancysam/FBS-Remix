@@ -198,8 +198,29 @@ async function oneAtATime<T>(send: () => Promise<T>): Promise<T> {
   });
 }
 
+/** Where FBS's own page keeps its client variables. The board's frame shares the page's storage. */
+const FBS_VARS = "$OS_Users$FBSMobile_UI$ClientVars$";
+
+/** The sign-in FBS's own page saved, read only when FBS no longer names the account (see `savedSignIn`). */
+function savedSignIn() {
+  try {
+    const clientToken = localStorage.getItem(FBS_VARS + "ClientToken");
+    if (!clientToken) return undefined;
+    return {
+      clientToken,
+      userType: localStorage.getItem(FBS_VARS + "UserType") ?? "",
+      allowedMenus: localStorage.getItem(FBS_VARS + "AllowedMenus") ?? "",
+      // What FBS's own page sends as Username with every request.
+      username: localStorage.getItem(FBS_VARS + "Username") ?? "",
+    };
+  } catch {
+    return undefined;
+  }
+}
+
 export const client = new FbsClient({
   cookies: () => document.cookie,
+  savedSignIn,
   gate: oneAtATime,
   fetch: async (input, init) => {
     try {
