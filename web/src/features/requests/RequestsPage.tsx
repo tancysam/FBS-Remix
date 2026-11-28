@@ -176,9 +176,6 @@ function RespondDialog({
             {preview.error.message}
           </Notice>
         )}
-        {phase !== "done" && preview.data && (
-          <Notice>Nothing has been sent yet. Your answer goes to FBS when you confirm below.</Notice>
-        )}
         {phase !== "done" && (
           <Textarea
             label="Comment (optional)"
