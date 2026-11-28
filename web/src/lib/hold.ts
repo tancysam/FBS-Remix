@@ -27,6 +27,8 @@ export interface Hold {
  * that is not passive. It does nothing unless a hold has started. The other listeners go on the touched element
  * itself, because touch events keep going to it even if it leaves the page mid-gesture.
  *
+ * A pen that sends no touch events is followed by its pointer events instead (see `penOnly`).
+ *
  * Returns `begin`, to call from the pointerdown of a touch or pen on a free slot.
  */
 export function useTouchHold(scroller: HTMLElement | null) {
@@ -110,6 +112,28 @@ export function useTouchHold(scroller: HTMLElement | null) {
         if (!held) finish();
       };
 
+      // A pen can send no touch events at all, as on Windows. Then its pointer events take their place: lifting it
+      // ends the wait or the drag, and losing it to the browser ends either. A pen that does send touch events, like
+      // an Apple Pencil, goes through the touch listeners above and nothing here.
+      let touches = false;
+      const onTouchStart = () => {
+        touches = true;
+      };
+      const penOnly = (ev: PointerEvent) => e.pointerType === "pen" && !touches && ev.pointerId === e.pointerId;
+      const onPenMove = (ev: PointerEvent) => {
+        if (!penOnly(ev)) return;
+        if (!held) {
+          if (Math.abs(ev.clientX - x0) > SLOP || Math.abs(ev.clientY - y0) > SLOP) finish();
+          return;
+        }
+        x = ev.clientX;
+        hold.move(x);
+        if (!frame) frame = requestAnimationFrame(edgeScroll);
+      };
+      const onPenUp = (ev: PointerEvent) => {
+        if (penOnly(ev)) finish();
+      };
+
       function finish() {
         window.clearTimeout(timer);
         cancelAnimationFrame(frame);
@@ -118,6 +142,10 @@ export function useTouchHold(scroller: HTMLElement | null) {
         target.removeEventListener("touchend", onEnd);
         target.removeEventListener("touchcancel", finish);
         target.removeEventListener("pointercancel", onLost);
+        target.removeEventListener("touchstart", onTouchStart);
+        window.removeEventListener("pointermove", onPenMove);
+        window.removeEventListener("pointerup", onPenUp);
+        window.removeEventListener("pointercancel", onPenUp);
         scroller!.removeEventListener("scroll", onLost);
         holding.current = false;
         stop.current = null;
@@ -131,6 +159,10 @@ export function useTouchHold(scroller: HTMLElement | null) {
       target.addEventListener("touchend", onEnd);
       target.addEventListener("touchcancel", finish);
       target.addEventListener("pointercancel", onLost);
+      target.addEventListener("touchstart", onTouchStart);
+      window.addEventListener("pointermove", onPenMove);
+      window.addEventListener("pointerup", onPenUp);
+      window.addEventListener("pointercancel", onPenUp);
       scroller.addEventListener("scroll", onLost, { passive: true });
       stop.current = finish;
     },

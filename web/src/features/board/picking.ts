@@ -39,8 +39,11 @@ export interface SlotPicking {
  * changes the length. The rows are one Tab stop, on a free slot when there is one.
  */
 export function useSlotPicking(o: SlotPicking) {
-  const { host, hostNode, rowAttr, first, last, selection, pickSlots, freeRun, onPick } = o;
-  const cols = last - first;
+  const { host, hostNode, rowAttr, selection, pickSlots, freeRun, onPick } = o;
+  // A drag's listeners outlive the render that started them, and the hours can widen while days or rooms load, so
+  // the pointer is always measured against the hours on screen now.
+  const hours = useRef({ first: o.first, last: o.last });
+  hours.current = { first: o.first, last: o.last };
   const drag = useRef<{ key: string; anchor: number; run: Run; track: HTMLElement; moved: boolean; from: number; to: number } | null>(null);
   const skipClick = useRef(false);
   const holdTouch = useTouchHold(hostNode);
@@ -53,8 +56,9 @@ export function useSlotPicking(o: SlotPicking) {
   const rowKey = (el: Element | null | undefined) => el?.closest<HTMLElement>(`[data-${rowAttr}]`)?.dataset[rowAttr];
 
   const indexAt = (track: HTMLElement, clientX: number) => {
+    const { first, last } = hours.current;
     const rect = track.getBoundingClientRect();
-    return first + Math.floor(((clientX - rect.left) / rect.width) * cols);
+    return first + Math.floor(((clientX - rect.left) / rect.width) * (last - first));
   };
 
   /** A click or Enter on a free slot selects the wanted duration from there, or as much of it as is free. */
@@ -80,6 +84,7 @@ export function useSlotPicking(o: SlotPicking) {
   const dragTo = (clientX: number) => {
     const d = drag.current;
     if (!d) return;
+    const { first, last } = hours.current;
     const at = Math.max(d.run.from, first, Math.min(d.run.to - 1, last - 1, indexAt(d.track, clientX)));
     if (at !== d.anchor) d.moved = true;
     const from = Math.min(d.anchor, at);
