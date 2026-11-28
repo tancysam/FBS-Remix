@@ -202,6 +202,8 @@ function savedSignIn() {
       clientToken,
       userType: localStorage.getItem(FBS_VARS + "UserType") ?? "",
       allowedMenus: localStorage.getItem(FBS_VARS + "AllowedMenus") ?? "",
+      // What FBS's own page sends as Username with every request.
+      username: localStorage.getItem(FBS_VARS + "Username") ?? "",
     };
   } catch {
     return undefined;

@@ -11,8 +11,8 @@ data anywhere else.
 - **No tracking:** There is no analytics, telemetry, or crash reporting.
 - **Only talks to SMU FBS:** All booking actions go directly to SMU's official
   FBS servers using your own signed-in session. When FBS stops saying who is
-  signed in, the board reads the sign-in token the FBS page saved in your
-  browser and sends it only to FBS, as the FBS page itself does. It keeps it in
+  signed in, the board reads the sign-in token and username the FBS page saved
+  in your browser and sends them only to FBS, as the FBS page itself does. It keeps it in
   memory only, for as long as the page is open.
 - **Stored only on your device:** Your preferences (like favourite rooms,
   saved views, and theme) are saved locally in your browser so you don't have to
