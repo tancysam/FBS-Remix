@@ -3,11 +3,6 @@
 Each release's notes are taken from its section here, so keep the heading as
 `## <version>`.
 
-## Unreleased
-
-- Editing a booking: Use type is now a list of the use types FBS offers for
-  that booking, as on FBS's own edit page, instead of a box to type into.
-
 ## 0.2.2 - 2026-11-28
 
 - Recent purposes and co-bookers are remembered again, for your account only.
