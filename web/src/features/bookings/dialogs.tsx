@@ -23,14 +23,14 @@ const errorText = (err: unknown) => (err instanceof Error ? err.message : "Somet
 const whenText = (date: string, start: string, end: string, today: string) =>
   `${date ? `${friendlyDate(date, today)}, ` : ""}${start} – ${end}`;
 
+/** What an edit sends. A use type is left out unless one was picked. */
+type Changes = { purpose: string; useType?: string; start: string; end: string };
+
 /**
  * `useModal` registers the close handler once, so Escape keeps the first `onClose`
  * it saw — which predates the confirm result. Route through a ref so every close
  * path (Escape, backdrop, X, Done) sees the latest state.
  */
-/** What an edit sends. A use type is left out unless one was picked. */
-type Changes = { purpose: string; useType?: string; start: string; end: string };
-
 function useCloseRef(close: () => void) {
   const ref = useRef(close);
   ref.current = close;
