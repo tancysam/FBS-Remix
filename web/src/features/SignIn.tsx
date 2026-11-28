@@ -18,7 +18,10 @@ export function SignIn({ session }: { session: SessionInfo }) {
       <section className="flex flex-col gap-3 rounded-panel border border-line bg-surface p-5">
         <ol className="list-decimal space-y-1.5 pl-5 text-ink-2">
           <li>Show the original FBS site. It is this same page, underneath the board.</li>
-          <li>Sign in there as usual, including the two-step prompt.</li>
+          <li>
+            Sign in there as usual, including the two-step prompt. If FBS already shows you as signed in, log out
+            there and sign in again.
+          </li>
           <li>
             The board comes back when FBS reloads, unless Open automatically is off in the toolbar menu. Either way,
             choose Open FBS Remix at the bottom of the page to bring it back.

@@ -92,7 +92,7 @@ test("stops pinging a rejected session until the person rechecks the session", a
   await flush();
   assert.equal(f.sent.length, signInCalls + 1);
   assert.equal(f.logs.length, 1);
-  assert.match(f.logs[0]!, /expired/);
+  assert.match(f.logs[0]!, /no longer says who is signed in/);
 
   t.mock.timers.tick(40 * MIN);
   await flush();

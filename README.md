@@ -246,7 +246,8 @@ minutes so the session does not time out.
 ### The board says you are not signed in
 
 - Choose "Show the original FBS site" and sign in there, including the
-  two-step prompt.
+  two-step prompt. If FBS already shows you as signed in, log out there and
+  sign in again.
 - Choose "I have signed in" to refresh the FBS page and check your session again.
 - If the board does not come back after FBS reloads, choose "Open FBS Remix"
   at the bottom right of the original page. It stays away on reload when Open

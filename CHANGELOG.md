@@ -3,6 +3,12 @@
 Each release's notes are taken from its section here, so keep the heading as
 `## <version>`.
 
+## Unreleased
+
+- The board no longer asks you to sign in while the FBS page shows you as
+  signed in. When FBS stops saying who is signed in, the board uses the
+  sign-in the FBS page itself saved, until it runs out.
+
 ## 0.2.2 - 2026-11-28
 
 - Recent purposes and co-bookers are remembered again, for your account only.

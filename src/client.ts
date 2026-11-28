@@ -34,6 +34,9 @@ export class SessionError extends Error {
 export class SignInRequired extends SessionError {}
 
 export const LOGIN_HINT = "Sign in on the FBS page, then try again.";
+/** FBS still has a sign-in cookie but no longer names the account, and its page holds no token the board can use. */
+export const NO_ACCOUNT =
+  "FBS no longer says who is signed in. On the FBS page, log out and sign in again, then try again.";
 
 export interface Identity {
   clientToken: string;
@@ -41,6 +44,50 @@ export interface Identity {
   allowedMenus: string;
   username: string;
 }
+
+/** The sign-in FBS's own page keeps in its client variables after its InitializeUserSession screen. */
+export interface SavedSignIn {
+  clientToken: string;
+  userType: string;
+  allowedMenus: string;
+}
+
+interface SavedAccount extends SavedSignIn {
+  /** The token's `UserName`, or its `UserID` when that is empty. */
+  username: string;
+  /** The token's `UserID`, which names the account. */
+  account?: string;
+}
+
+export interface TokenClaims {
+  userName?: string;
+  userId?: string;
+  /** Seconds since 1970, as in the token. */
+  exp?: number;
+}
+
+/** Reads the claims of an FBS client token, a JWT. Undefined when it is not one. Checks no signature. */
+export function tokenClaims(token: string): TokenClaims | undefined {
+  const part = token.split(".")[1];
+  if (!part) return undefined;
+  try {
+    const base64 = part.replace(/-/g, "+").replace(/_/g, "/");
+    const bytes = Uint8Array.from(atob(base64.padEnd(Math.ceil(base64.length / 4) * 4, "=")), (c) => c.charCodeAt(0));
+    const claims = JSON.parse(new TextDecoder().decode(bytes)) as Record<string, unknown>;
+    if (!claims || typeof claims !== "object") return undefined;
+    const text = (v: unknown) => (typeof v === "string" || typeof v === "number" ? String(v) : undefined);
+    return {
+      userName: text(claims["UserName"]),
+      userId: text(claims["UserID"]),
+      exp: typeof claims["exp"] === "number" ? claims["exp"] : undefined,
+    };
+  } catch {
+    return undefined;
+  }
+}
+
+/** A token this close to running out is not used for anything new. */
+const TOKEN_MARGIN_MS = 60_000;
 
 export interface ClientOptions {
   /** The page's cookie string (`document.cookie`), read again for every request. */
@@ -50,6 +97,11 @@ export interface ClientOptions {
   minGapMs?: number;
   /** Wraps every request, for example in a lock shared by all open FBS tabs. */
   gate?: <T>(send: () => Promise<T>) => Promise<T>;
+  /**
+   * FBS's own saved sign-in, read again each time it is needed. Used when FBS answers ActionGetUsername with no
+   * name, which it does once its record of the single sign-on has gone, while its own page carries on with this.
+   */
+  savedSignIn?: () => SavedSignIn | undefined;
 }
 
 /** Lower runs first. */
@@ -136,6 +188,15 @@ export class FbsClient {
   }
 
   private knownUsername?: string;
+  /** The `UserID` in the token in use, to tell whether a saved sign-in belongs to the same account. */
+  private knownAccount?: string;
+  /** When the token in use runs out, in milliseconds, if it says. */
+  private idExpiresAt?: number;
+
+  /** True once this page has an account to hold every later change to. */
+  private get knowsAccount(): boolean {
+    return this.knownUsername !== undefined || this.knownAccount !== undefined;
+  }
   /** When FBS last answered a screenservices call, which is what keeps its login alive. */
   lastActivityAt = 0;
   successfulCalls = 0;
@@ -242,7 +303,7 @@ export class FbsClient {
         let started = false;
         try {
           if (write) {
-            if (this.knownUsername) await this.getUsername();
+            if (this.knowsAccount) await this.getUsername();
             await this.identity();
           }
           started = true;
@@ -372,7 +433,7 @@ export class FbsClient {
       ...payload,
     };
     // The account is checked right before a change, not only when the operation began.
-    if (opts.write && this.knownUsername) await this.getUsername();
+    if (opts.write && this.knowsAccount) await this.getUsername();
     let sent = false;
     let json: Json;
     try {
@@ -418,16 +479,44 @@ export class FbsClient {
     return (json["data"] ?? {}) as Json;
   }
 
-  private async getUsername(): Promise<string> {
-    const who = await this.serverAction(LOGIN_SCREEN + "ActionGetUsername", LOGIN_VIEW, {});
-    const username = String(who["Username"] ?? "");
-    if (!username) {
-      throw new SignInRequired(`FBS session expired or is not signed in. ${LOGIN_HINT}`);
+  /** FBS's saved sign-in, when its token is readable and not about to run out. */
+  private savedAccount(): SavedAccount | undefined {
+    let saved: SavedSignIn | undefined;
+    try {
+      saved = this.options.savedSignIn?.();
+    } catch {
+      return undefined;
     }
-    if (this.knownUsername && username !== this.knownUsername) {
+    if (!saved?.clientToken) return undefined;
+    const claims = tokenClaims(saved.clientToken);
+    if (!claims) return undefined;
+    if (claims.exp !== undefined && claims.exp * 1000 <= Date.now() + TOKEN_MARGIN_MS) return undefined;
+    const username = claims.userName || claims.userId;
+    if (!username) return undefined;
+    return { ...saved, username, account: claims.userId };
+  }
+
+  /**
+   * Who is signed in: the name FBS answers with, or else the account in FBS's own saved sign-in. Throws when
+   * neither is there, or when either names a different account from the one this page started with.
+   */
+  private async currentAccount(): Promise<{ name: string; saved?: SavedAccount }> {
+    const who = await this.serverAction(LOGIN_SCREEN + "ActionGetUsername", LOGIN_VIEW, {});
+    const name = String(who["Username"] ?? "");
+    const saved = this.savedAccount();
+    if (!name && !saved) throw new SignInRequired(NO_ACCOUNT);
+    const changed =
+      (name && this.knownUsername && name !== this.knownUsername) ||
+      (saved?.account && this.knownAccount && saved.account !== this.knownAccount);
+    if (changed) {
       throw new SignInRequired("The FBS account in this browser changed. Reload the page to use the new account.");
     }
-    return username;
+    return { name, saved };
+  }
+
+  private async getUsername(): Promise<string> {
+    const { name, saved } = await this.currentAccount();
+    return name || saved!.username;
   }
 
   serverAction(endpoint: string, viewName: string, inputs: Json, opts: CallOptions = {}): Promise<Json> {
@@ -479,23 +568,32 @@ export class FbsClient {
    * The token is kept in memory only, for as long as the page stays open.
    */
   async identity(force = false): Promise<Identity> {
-    if (force) this.id = undefined;
+    if (force || (this.idExpiresAt !== undefined && Date.now() >= this.idExpiresAt - TOKEN_MARGIN_MS)) this.id = undefined;
     if (!this.id) {
-      const username = await this.getUsername();
-      const login = await this.serverAction(LOGIN_SCREEN + "ActionLoginSSO", LOGIN_VIEW, {
-        LoginRequest: { LoginName: username, Password: "" },
-      });
-      const r = (login["LoginResponse"] ?? {}) as Record<string, unknown>;
-      if (r["ErrorMessage"]) throw new FbsApiError(`FBS login failed: ${String(r["ErrorMessage"])}`);
-      const token = String(r["Token"] ?? "");
-      if (!token) throw new FbsApiError("FBS login returned no token.");
-      this.id = {
-        clientToken: token,
-        userType: String(r["UserTypeText"] ?? ""),
-        allowedMenus: String(r["AllowedMenus"] ?? ""),
-        username,
-      };
-      this.knownUsername = username;
+      const { name, saved } = await this.currentAccount();
+      if (name) {
+        const login = await this.serverAction(LOGIN_SCREEN + "ActionLoginSSO", LOGIN_VIEW, {
+          LoginRequest: { LoginName: name, Password: "" },
+        });
+        const r = (login["LoginResponse"] ?? {}) as Record<string, unknown>;
+        if (r["ErrorMessage"]) throw new FbsApiError(`FBS login failed: ${String(r["ErrorMessage"])}`);
+        const token = String(r["Token"] ?? "");
+        if (!token) throw new FbsApiError("FBS login returned no token.");
+        this.id = {
+          clientToken: token,
+          userType: String(r["UserTypeText"] ?? ""),
+          allowedMenus: String(r["AllowedMenus"] ?? ""),
+          username: name,
+        };
+        this.knownUsername = name;
+      } else {
+        // FBS no longer names the account, but its own page is still signed in with this token, so use it as the page does.
+        const { clientToken, userType, allowedMenus, username } = saved!;
+        this.id = { clientToken, userType, allowedMenus, username };
+      }
+      const claims = tokenClaims(this.id.clientToken);
+      if (claims?.userId) this.knownAccount = claims.userId;
+      this.idExpiresAt = claims?.exp === undefined ? undefined : claims.exp * 1000;
     }
     return { ...this.id };
   }

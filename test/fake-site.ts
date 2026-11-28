@@ -1,4 +1,4 @@
-import { FbsClient } from "../src/client.js";
+import { FbsClient, type SavedSignIn } from "../src/client.js";
 
 export const DATE = "2099-01-05";
 export const OTHER_DATE = "2099-01-06";
@@ -37,6 +37,8 @@ export interface FakeSiteOptions {
   /** The backend token ActionLoginSSO hands out. */
   token?: string;
   username?: string;
+  /** What FBS's own page has saved, read again each time. */
+  savedSignIn?: () => SavedSignIn | undefined;
 }
 
 /** A stand-in for the FBSM site. `overrides` replaces the reply for chosen endpoints. */
@@ -134,7 +136,7 @@ export function fakeSite(
   }) as unknown as typeof fetch;
 
   return {
-    client: new FbsClient({ cookies: () => cookie, fetch: fetchImpl, minGapMs: 0 }),
+    client: new FbsClient({ cookies: () => cookie, fetch: fetchImpl, minGapMs: 0, savedSignIn: options.savedSignIn }),
     calls,
     count: (e: string) => counts[e] ?? 0,
     callsTo: (e: string) => calls.filter((c) => c.endpoint === e),
