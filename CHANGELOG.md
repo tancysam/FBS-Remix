@@ -3,6 +3,11 @@
 Each release's notes are taken from its section here, so keep the heading as
 `## <version>`.
 
+## Unreleased
+
+- A room's week ahead chooses time the same way as the board. A click chooses
+  the half hour under it straight away, and clicking it again keeps it chosen.
+
 ## 0.2.2 - 2026-11-28
 
 - Recent purposes and co-bookers are remembered again, for your account only.

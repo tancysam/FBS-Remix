@@ -1,7 +1,7 @@
 import { type QueryClient, type UseQueryResult, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
 import { ChevronLeft, ChevronRight, RefreshCw, X } from "lucide-react";
-import { type KeyboardEvent, type PointerEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type KeyboardEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api, keys, type Option, type ScheduleReply } from "../../lib/api";
 import { allowedRun, remainingSlots } from "../../lib/limits";
 import { useNow } from "../../lib/hooks";
@@ -10,7 +10,7 @@ import { Button, IconButton, Notice, Spinner } from "../../ui/kit";
 import { DAY_START, ScheduleCells, slotWidth, SelectionBar, TimeMarker, TimeNav, TimeRuler, Tip } from "./Grid";
 import { Legend } from "./Legend";
 import { gridView, scrollGridTo } from "./scroll";
-import { useTouchHold } from "../../lib/hold";
+import { useSlotPicking } from "./picking";
 import { bookableRun, type Clock, myRanges, openRange, segments } from "./model";
 
 /** A stretch of free time on one day, chosen in the week view. `to` is exclusive. */
@@ -176,189 +176,31 @@ export function WeekView({ room, from, onPick }: WeekViewProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sel, days, clock, allowances]);
 
-  /** A tap or click on a free half hour stretches the chosen time to it on the same free stretch, or starts again there. */
-  const tap = (date: string, index: number) => {
-    const run = freeRunAt(date, index);
-    if (!run || allowances.get(date) === 0) return;
-    if (sel && sel.date === date && sel.from === index && sel.to === index + 1) return setSel(null);
-    const sameStretch = sel && sel.date === date && sel.from >= run.from && sel.to <= run.to;
-    if (sameStretch && (index < sel.from || index >= sel.to)) {
-      const anchor = index < sel.from ? sel.to - 1 : sel.from;
-      const bounds = runAt(date, anchor);
-      if (bounds) setSel({ date, from: Math.max(bounds.from, Math.min(index, anchor)), to: Math.min(bounds.to, Math.max(index, anchor) + 1) });
-    } else setSel({ date, from: index, to: index + 1 });
-  };
-
-  const drag = useRef<{ date: string; anchor: number; run: { from: number; to: number }; track: HTMLElement; moved: boolean; from: number; to: number } | null>(null);
-  const skipClick = useRef(false);
-  const indexAt = (track: HTMLElement, clientX: number) => {
-    const rect = track.getBoundingClientRect();
-    return first + Math.floor(((clientX - rect.left) / rect.width) * cols);
-  };
-
-  /** Moves the dragged end to the half hour under the pointer, inside the free stretch the drag started on. */
-  const dragTo = (clientX: number) => {
-    const d = drag.current;
-    if (!d) return;
-    const at = Math.max(d.run.from, first, Math.min(d.run.to - 1, last - 1, indexAt(d.track, clientX)));
-    if (at !== d.anchor) d.moved = true;
-    const from = Math.min(d.anchor, at);
-    const to = Math.max(d.anchor, at) + 1;
-    if (!d.moved || (from === d.from && to === d.to)) return;
-    d.from = from;
-    d.to = to;
-    setSel({ date: d.date, from, to });
-  };
-
-  /** Ends a drag. `still` runs when the pointer never moved, which makes the press a click or a tap. */
-  const endDrag = (still?: (d: NonNullable<typeof drag.current>) => void) => {
-    const d = drag.current;
-    drag.current = null;
-    if (!d) return;
-    if (!d.moved) still?.(d);
-    skipClick.current = true;
-    setTimeout(() => (skipClick.current = false), 0);
-    d.track.querySelector<HTMLElement>(`[data-col="${d.anchor}"]`)?.focus({ preventScroll: true });
-  };
-
-  const holdTouch = useTouchHold(hostNode);
-
-  // As on the board: a mouse drags at once, a finger or pen holds first, and the ends can be taken by either.
-  const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
-    e.currentTarget.dataset["pointer"] = "";
-    if (e.button !== 0) return;
-    const touch = e.pointerType !== "mouse";
-    const target = e.target as HTMLElement;
-    const rowEl = target.closest<HTMLElement>("[data-date]");
-    const track = rowEl?.querySelector<HTMLElement>("[data-track]");
-    const date = rowEl?.dataset["date"];
-    if (!date || !track) return;
-    const handle = sel?.date === date ? target.closest<HTMLElement>("[data-handle]")?.dataset["handle"] : undefined;
-    const cell = target.closest<HTMLElement>("[data-free]");
-    let anchor: number;
-    if (handle && sel) anchor = handle === "start" ? sel.to - 1 : sel.from;
-    else if (cell) anchor = indexAt(track, e.clientX);
-    else return;
-    const run = runAt(date, anchor);
-    if (!run) return;
-
-    if (touch && !handle) {
-      holdTouch(e.nativeEvent, cell!, {
-        start: () => {
-          drag.current = { date, anchor, run, track, moved: false, from: anchor, to: anchor + 1 };
-          setSel({ date, from: anchor, to: anchor + 1 });
-        },
-        move: dragTo,
-        end: () => endDrag(),
-      });
-      return;
-    }
-
-    e.preventDefault();
-    const held = handle && sel ? { from: sel.from, to: sel.to } : { from: anchor, to: anchor + 1 };
-    // A mouse on an edge is dragging from the first pixel; a finger on a knob may still be tapping the slot under it.
-    drag.current = { date, anchor, run, track, moved: Boolean(handle) && !touch, ...held };
-
-    const { clientX: downX, clientY: downY } = e;
-    let lastX = downX;
-    const move = (ev: globalThis.PointerEvent) => {
-      const d = drag.current;
-      if (!d) return;
-      if (ev.buttons === 0) return up();
-      lastX = ev.clientX;
-      if (!d.moved && Math.abs(ev.clientX - downX) < 5 && Math.abs(ev.clientY - downY) < 5) return;
-      dragTo(ev.clientX);
-    };
-    const up = () => {
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
-      window.removeEventListener("pointercancel", up);
-      endDrag((d) => {
-        if (!handle) return tap(d.date, d.anchor);
-        // A tap on a knob is a tap on the half hour beneath it, unless that half hour is already chosen.
-        const at = indexAt(d.track, lastX);
-        if (at < d.from || at >= d.to) tap(d.date, at);
-      });
-    };
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
-    window.addEventListener("pointercancel", up);
-  };
-
-  // Touch taps and the keyboard arrive here; mouse clicks were already handled with the drag.
-  const onClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (skipClick.current) return;
-    const cell = (e.target as HTMLElement).closest<HTMLElement>("[data-free]");
-    const date = cell?.closest<HTMLElement>("[data-date]")?.dataset["date"];
-    if (!cell || !date || !runAt(date, Number(cell.dataset["col"]))) return;
-    const index = Number(cell.dataset["col"]);
-    // Enter or Space chooses that half hour on its own; Shift and the arrows make it longer.
-    if (e.detail === 0) setSel({ date, from: index, to: index + 1 });
-    else tap(date, index);
-  };
+  const picking = useSlotPicking({
+    host,
+    hostNode,
+    rowAttr: "date",
+    first,
+    last,
+    rowCount: days.length,
+    selection: sel && { key: sel.date, from: sel.from, to: sel.to },
+    pickSlots: 1,
+    freeRun: freeRunAt,
+    limit: (date, run, anchor) => allowedRun(run, anchor, allowances.get(date) ?? Infinity),
+    onPick: ({ key, from, to }) => setSel({ date: key, from, to }),
+  });
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (!["Shift", "Meta", "Control", "Alt"].includes(e.key)) delete e.currentTarget.dataset["pointer"];
-    const el = (e.target as HTMLElement).closest<HTMLElement>("[data-nav]");
     const node = host.current;
+    // [ and ] show earlier and later hours, as on the board.
     if (node && (e.key === "[" || e.key === "]") && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      delete e.currentTarget.dataset["pointer"];
       e.preventDefault();
       e.stopPropagation();
       scrollGridTo(node, first, Math.round(gridView(node, first).first) + (e.key === "]" ? 4 : -4));
       return;
     }
-    if (!el || !node) return;
-    const r = el.dataset["row"];
-    if (e.key === "Home" || e.key === "End") {
-      e.preventDefault();
-      const inRow = [...node.querySelectorAll<HTMLElement>(`[data-nav][data-row="${r}"]`)];
-      (e.key === "Home" ? inRow[0] : inRow.at(-1))?.focus();
-      return;
-    }
-    if (!e.key.startsWith("Arrow")) return;
-    e.preventDefault();
-    const c = Number(el.dataset["col"]);
-    const horizontal = e.key === "ArrowLeft" || e.key === "ArrowRight";
-    const dir = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : -1;
-    const date = el.closest<HTMLElement>("[data-date]")?.dataset["date"];
-
-    if (e.shiftKey && horizontal && sel && sel.date === date) {
-      const run = runAt(sel.date, sel.from);
-      const to = sel.to + dir;
-      if (run && to > sel.from && to <= run.to) setSel({ ...sel, to });
-      return;
-    }
-    let next: HTMLElement | undefined;
-    if (horizontal) {
-      const inRow = [...node.querySelectorAll<HTMLElement>(`[data-nav][data-row="${r}"]`)].sort((a, b) => Number(a.dataset["col"]) - Number(b.dataset["col"]));
-      next = inRow[inRow.indexOf(el) + dir];
-    } else {
-      for (let row = Number(r) + dir; row >= 0 && row < days.length && !next; row += dir) {
-        const options = [...node.querySelectorAll<HTMLElement>(`[data-nav][data-row="${row}"]`)];
-        next = options.sort((a, b) => Math.abs(Number(a.dataset["col"]) - c) - Math.abs(Number(b.dataset["col"]) - c))[0];
-      }
-    }
-    next?.focus();
-  };
-
-  // The week is one Tab stop, on a free slot when there is one; the arrow keys move inside it.
-  useEffect(() => {
-    const node = host.current;
-    if (!node) return;
-    const current = node.querySelector<HTMLElement>('[data-nav][tabindex="0"]');
-    if (current?.hasAttribute("data-free") || (current && node.contains(document.activeElement))) return;
-    const next = node.querySelector<HTMLElement>("[data-free]") ?? current ?? node.querySelector<HTMLElement>("[data-nav]");
-    if (next && next !== current) {
-      current?.setAttribute("tabindex", "-1");
-      next.setAttribute("tabindex", "0");
-    }
-  });
-
-  const onFocus = (e: React.FocusEvent<HTMLDivElement>) => {
-    const el = (e.target as HTMLElement).closest<HTMLElement>("[data-nav]");
-    if (!el) return;
-    host.current?.querySelectorAll('[data-nav][tabindex="0"]').forEach((other) => other !== el && other.setAttribute("tabindex", "-1"));
-    el.setAttribute("tabindex", "0");
+    picking.onKeyDown(e);
   };
 
   const anyFree = days.some((day) => !day.loading && !day.error && [...day.cells].some((_, i) => runAt(day.date, i)));
@@ -404,13 +246,8 @@ export function WeekView({ room, from, onPick }: WeekViewProps) {
           data-board
           aria-label={`${room.name}, week from ${friendlyDate(start, today)}. Arrow keys move between slots, Enter chooses one, Shift and arrows change the length.`}
           className="scroll-thin relative scroll-pl-[var(--nw)] overflow-x-auto overscroll-x-contain rounded-panel border border-line bg-surface select-none"
-          onPointerDown={onPointerDown}
-          onClick={onClick}
+          {...picking}
           onKeyDown={onKeyDown}
-          onFocus={onFocus}
-          onBlur={(e) => {
-            if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) delete e.currentTarget.dataset["pointer"];
-          }}
         >
           <div className="relative w-max min-w-full">
             <div role="row" className="flex border-b border-line-strong">

@@ -1,13 +1,13 @@
 import clsx from "clsx";
 import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, RefreshCw, Star, X } from "lucide-react";
 import { createPortal } from "react-dom";
-import { memo, useCallback, type KeyboardEvent, type PointerEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { MyBooking, Option, RoomDay } from "../../lib/api";
 import { byKeyboard } from "../../lib/input";
 import { durationLabel, indexToTime } from "../../lib/time";
 import { Button, IconButton } from "../../ui/kit";
 import { gridView, panWithPointer, scrollGridTo } from "./scroll";
-import { useTouchHold } from "../../lib/hold";
+import { useSlotPicking } from "./picking";
 import { bookableRun, type Clock, KIND_LABEL, type Leg, type Need, rangeLabel, type Segment, segments, type Selection } from "./model";
 
 export interface RowData {
@@ -529,12 +529,9 @@ export function Grid(props: GridProps) {
     },
     [scrollRef],
   );
-  const drag = useRef<{ row: RowData; anchor: number; run: { from: number; to: number }; track: HTMLElement; moved: boolean; from: number; to: number } | null>(null);
-  const skipClick = useRef(false);
 
   const rows = useMemo(() => sections.flatMap((s) => s.rows), [sections]);
   const rowById = useMemo(() => new Map(rows.map((r) => [r.id, r])), [rows]);
-  const rowIndexById = useMemo(() => new Map(rows.map((r, i) => [r.id, i])), [rows]);
 
   const marksByRoom = useMemo(() => {
     const map = new Map<string, Leg[]>();
@@ -573,19 +570,6 @@ export function Grid(props: GridProps) {
     return () => observer.disconnect();
   }, [cols, windowed, compact]);
 
-  // The grid is one Tab stop; arrow keys move inside it. The stop is a free slot as soon as one has loaded.
-  useEffect(() => {
-    const node = host.current;
-    if (!node) return;
-    const current = node.querySelector<HTMLElement>('[data-nav][tabindex="0"]');
-    if (current?.hasAttribute("data-free") || (current && node.contains(document.activeElement))) return;
-    const next = node.querySelector<HTMLElement>("[data-free]") ?? current ?? node.querySelector<HTMLElement>("[data-nav]");
-    if (next && next !== current) {
-      current?.setAttribute("tabindex", "-1");
-      next.setAttribute("tabindex", "0");
-    }
-  });
-
   // Start with the useful part of the day in view: the wanted time range, or now, and otherwise 08:00.
   const morning = Math.max(first, DAY_START);
   const startAt = need.from > first ? need.from : date === clock.today ? Math.max(clock.nowIndex, morning) : morning;
@@ -602,199 +586,22 @@ export function Grid(props: GridProps) {
     host.current?.querySelector(`[data-room="${CSS.escape(focusId)}"]`)?.scrollIntoView({ block: "center" });
   }, [focusId, rows.length]);
 
-  const indexAt = (track: HTMLElement, clientX: number) => {
-    const rect = track.getBoundingClientRect();
-    return first + Math.floor(((clientX - rect.left) / rect.width) * cols);
-  };
-
-  const pick = (row: RowData, from: number, to: number) => onSelect({ roomId: row.id, roomName: row.name, from, to });
-
-  /** A click or Enter on a free slot selects the wanted duration from there, or as much of it as is free. */
-  const selectFrom = (row: RowData, index: number) => {
-    const run = row.day && bookableRun(row.day.cells, index, date, clock);
-    if (run) pick(row, index, Math.min(index + pickSlots, run.to));
-  };
-
-  /**
-   * A tap beside the chosen time, on the same free stretch, stretches the choice to it, as in the week view, so a
-   * phone can choose a length with two taps. Anywhere else, a tap starts again there.
-   */
-  const tapAt = (row: RowData, index: number) => {
-    const run = row.day && bookableRun(row.day.cells, index, date, clock);
-    const s = selection;
-    if (run && s?.roomId === row.id && s.from >= run.from && s.to <= run.to && (index < s.from || index >= s.to)) {
-      pick(row, Math.min(index, s.from), Math.max(index + 1, s.to));
-    } else selectFrom(row, index);
-  };
-
-  /** Moves the dragged end to the slot under the pointer, inside the free stretch the drag started on. */
-  const dragTo = (clientX: number) => {
-    const d = drag.current;
-    if (!d) return;
-    const at = Math.max(d.run.from, first, Math.min(d.run.to - 1, last - 1, indexAt(d.track, clientX)));
-    if (at !== d.anchor) d.moved = true;
-    const from = Math.min(d.anchor, at);
-    const to = Math.max(d.anchor, at) + 1;
-    if (from === d.from && to === d.to) return;
-    d.from = from;
-    d.to = to;
-    pick(d.row, from, to);
-  };
-
-  /** Ends a drag. `still` runs when the pointer never moved, which makes the press a click or a tap. */
-  const endDrag = (still?: (d: NonNullable<typeof drag.current>) => void) => {
-    const d = drag.current;
-    drag.current = null;
-    props.onDragging?.(false);
-    if (!d) return;
-    if (!d.moved) still?.(d);
-    skipClick.current = true;
-    setTimeout(() => (skipClick.current = false), 0);
-    d.track.closest("[data-room]")?.querySelector<HTMLElement>(`[data-col="${d.anchor}"]`)?.focus({ preventScroll: true });
-  };
-
-  const holdTouch = useTouchHold(hostNode);
-
-  /**
-   * A mouse drags the time at once. A finger or pen scrolls the board instead, so for them a drag on a free slot
-   * starts only after a hold (lib/hold.ts), and a tap is left to `onClick`. The ends of the chosen time are the
-   * exception: they can be taken straight away by any pointer, and on a touch screen they are drawn as knobs.
-   */
-  const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
-    // A slot focused by a click must not draw the keyboard focus ring around the selection.
-    e.currentTarget.dataset["pointer"] = "";
-    if (e.button !== 0) return;
-    const touch = e.pointerType !== "mouse";
-    const target = e.target as HTMLElement;
-    const rowEl = target.closest<HTMLElement>("[data-room]");
-    const row = rowEl && rowById.get(rowEl.dataset["room"]!);
-    const track = rowEl?.querySelector<HTMLElement>("[data-track]");
-    if (!row?.day || !track) return;
-    const handle = selection?.roomId === row.id ? target.closest<HTMLElement>("[data-handle]")?.dataset["handle"] : undefined;
-    const cell = target.closest<HTMLElement>("[data-free]");
-    let anchor: number;
-    if (handle && selection) {
-      // Dragging an edge keeps the opposite edge fixed.
-      anchor = handle === "start" ? selection.to - 1 : selection.from;
-    } else if (cell) {
-      anchor = indexAt(track, e.clientX);
-    } else {
-      return;
-    }
-    const run = bookableRun(row.day.cells, anchor, date, clock);
-    if (!run) return;
-
-    if (touch && !handle) {
-      holdTouch(e.nativeEvent, cell!, {
-        start: () => {
-          drag.current = { row, anchor, run, track, moved: false, from: anchor, to: anchor + 1 };
-          props.onDragging?.(true);
-          pick(row, anchor, anchor + 1);
-        },
-        move: dragTo,
-        end: () => endDrag(),
-      });
-      return;
-    }
-
-    e.preventDefault();
-    // A mouse on an edge is dragging from the first pixel; a finger on a knob may still be tapping the slot under it.
-    drag.current = { row, anchor, run, track, moved: Boolean(handle) && !touch, from: handle && selection ? selection.from : anchor, to: handle && selection ? selection.to : anchor + 1 };
-    props.onDragging?.(true);
-    if (!handle) pick(row, anchor, anchor + 1);
-
-    // Opening the booking panel resizes the columns under a still pointer, so only real movement counts as a drag.
-    const { clientX: downX, clientY: downY } = e;
-    let lastX = downX;
-    const move = (ev: globalThis.PointerEvent) => {
-      const d = drag.current;
-      if (!d) return;
-      if (ev.buttons === 0) return up();
-      lastX = ev.clientX;
-      if (!d.moved && Math.abs(ev.clientX - downX) < 5 && Math.abs(ev.clientY - downY) < 5) return;
-      dragTo(ev.clientX);
-    };
-    const up = () => {
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
-      window.removeEventListener("pointercancel", up);
-      endDrag((d) => {
-        if (!handle) return selectFrom(d.row, d.anchor);
-        // A tap on a knob is a tap on the slot beneath it, unless that slot is already chosen.
-        const at = indexAt(d.track, lastX);
-        if (at < d.from || at >= d.to) tapAt(d.row, at);
-      });
-    };
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
-    window.addEventListener("pointercancel", up);
-  };
-
-  // Touch taps and the keyboard arrive here; mouse clicks were already handled as a drag.
-  const onClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (skipClick.current) return;
-    const cell = (e.target as HTMLElement).closest<HTMLElement>("[data-free]");
-    const row = cell && rowById.get(cell.closest<HTMLElement>("[data-room]")?.dataset["room"] ?? "");
-    if (!cell || !row) return;
-    const index = Number(cell.dataset["col"]);
-    // Enter or Space chooses from that half hour; Shift and the arrows make it longer.
-    if (e.detail === 0) selectFrom(row, index);
-    else tapAt(row, index);
-  };
-
-  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    // A modifier on its own, such as the start of a screenshot shortcut, is not keyboard use of the board.
-    if (!["Shift", "Meta", "Control", "Alt"].includes(e.key)) delete e.currentTarget.dataset["pointer"];
-    const el = (e.target as HTMLElement).closest<HTMLElement>("[data-nav]");
-    const node = host.current;
-    if (!el || !node || !e.key.startsWith("Arrow")) {
-      if (el && (e.key === "Home" || e.key === "End")) {
-        e.preventDefault();
-        const inRow = [...node!.querySelectorAll<HTMLElement>(`[data-nav][data-row="${el.dataset["row"]}"]`)];
-        (e.key === "Home" ? inRow[0] : inRow.at(-1))?.focus();
-      }
-      return;
-    }
-    e.preventDefault();
-    const r = Number(el.dataset["row"]);
-    const c = Number(el.dataset["col"]);
-    const horizontal = e.key === "ArrowLeft" || e.key === "ArrowRight";
-    const step = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : -1;
-
-    if (e.shiftKey && horizontal && selection && rowIndexById.get(selection.roomId) === r) {
-      // Shift+arrows resize the selection from its end, inside the free stretch it sits in.
-      const row = rowById.get(selection.roomId);
-      const run = row?.day && bookableRun(row.day.cells, selection.from, date, clock);
-      const to = selection.to + step;
-      if (row && run && to > selection.from && to <= run.to) pick(row, selection.from, to);
-      return;
-    }
-
-    let next: HTMLElement | undefined;
-    if (horizontal) {
-      const inRow = [...node.querySelectorAll<HTMLElement>(`[data-nav][data-row="${r}"]`)].sort((a, b) => Number(a.dataset["col"]) - Number(b.dataset["col"]));
-      next = inRow[inRow.indexOf(el) + step];
-    } else {
-      // Up and down land on the slot closest in time, skipping rows with nothing to focus.
-      for (let row = r + step; row >= 0 && row < rows.length && !next; row += step) {
-        const options = [...node.querySelectorAll<HTMLElement>(`[data-nav][data-row="${row}"]`)];
-        next = options.sort((a, b) => Math.abs(Number(a.dataset["col"]) - c) - Math.abs(Number(b.dataset["col"]) - c))[0];
-      }
-    }
-    next?.focus();
-  };
-
-  const onFocus = (e: React.FocusEvent<HTMLDivElement>) => {
-    const el = (e.target as HTMLElement).closest<HTMLElement>("[data-nav]");
-    if (!el) return;
-    host.current?.querySelectorAll('[data-nav][tabindex="0"]').forEach((other) => other !== el && other.setAttribute("tabindex", "-1"));
-    el.setAttribute("tabindex", "0");
-  };
-
-  // Focus that leaves for another control and later comes back by Tab shows the ring again.
-  const onBlur = (e: React.FocusEvent<HTMLDivElement>) => {
-    if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) delete e.currentTarget.dataset["pointer"];
-  };
+  const picking = useSlotPicking({
+    host,
+    hostNode,
+    rowAttr: "room",
+    first,
+    last,
+    rowCount: rows.length,
+    selection: selection && { key: selection.roomId, from: selection.from, to: selection.to },
+    pickSlots,
+    freeRun: (id, index) => {
+      const day = rowById.get(id)?.day;
+      return day && bookableRun(day.cells, index, date, clock);
+    },
+    onPick: ({ key, from, to }) => onSelect({ roomId: key, roomName: rowById.get(key)?.name ?? key, from, to }),
+    onDragging: props.onDragging,
+  });
 
   let rowIndex = 0;
 
@@ -808,11 +615,7 @@ export function Grid(props: GridProps) {
       className="scroll-thin relative min-h-36 flex-1 overflow-auto overscroll-x-contain bg-surface scroll-pl-[var(--nw)] select-none"
       // Padding, not a spacer: `clientWidth` includes it, so the slots are not resized, and sticky parts keep clear.
       style={props.endInset ? { paddingRight: props.endInset, scrollPaddingRight: props.endInset } : undefined}
-      onPointerDown={onPointerDown}
-      onClick={onClick}
-      onKeyDown={onKeyDown}
-      onFocus={onFocus}
-      onBlur={onBlur}
+      {...picking}
     >
       <div className="relative w-max min-w-full">
         <div role="row" className="sticky top-0 z-20 flex border-b border-line-strong bg-surface">
