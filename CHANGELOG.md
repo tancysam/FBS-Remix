@@ -3,6 +3,20 @@
 Each release's notes are taken from its section here, so keep the heading as
 `## <version>`.
 
+## 0.2.3 - 2026-11-28
+
+- The board no longer asks you to sign in while FBS still has you signed in.
+- When editing a booking, Use type is picked from FBS's list.
+- Edits and cancellations end with the same confirmation as a new booking.
+- Dialogs in My bookings and Requests say what each button does and stay open
+  while saving. If FBS does not say whether a change arrived, it is not offered
+  again.
+- The booking panel says when your time overlaps a booking you were added to as
+  a co-booker.
+- A room's week view chooses time the same way as the board, and a click picks
+  the half hour under it straight away.
+- The version is shown at the foot of the account panel.
+
 ## 0.2.2 - 2026-11-28
 
 - Recent purposes and co-bookers are remembered again, for your account only.
