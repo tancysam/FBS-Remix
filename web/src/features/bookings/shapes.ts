@@ -46,6 +46,12 @@ export function feeById(v: unknown): Map<string, string> {
   return fees;
 }
 
+/**
+ * Whether a fee is something to pay. FBS writes nothing as "", "0", "0.00" or "0.000000000000000", so the number is
+ * compared, not the text. Words in place of an amount count as a charge: a fee is never hidden for being unreadable.
+ */
+export const isCharge = (fee: string): boolean => Number(fee) !== 0;
+
 /** Free text the API echoed back, e.g. `fbs_messages` on cancel. */
 export const messagesOf = (v: unknown): string[] =>
   (Array.isArray(v) ? v : listOf(v)).map((m) => (typeof m === "object" && m !== null ? str((m as Rec)["name"] ?? (m as Rec)["ObjectName"]) : str(m))).filter(Boolean);

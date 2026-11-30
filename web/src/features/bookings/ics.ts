@@ -1,5 +1,5 @@
-import type { MyBooking } from "../../lib/api";
-import { credits as creditText } from "../../lib/format";
+import { feeText } from "../../lib/account";
+import type { MyBooking, SessionInfo } from "../../lib/api";
 
 const utc = (date: string, time: string) =>
   new Date(`${date}T${time}:00+08:00`).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
@@ -7,13 +7,13 @@ const utc = (date: string, time: string) =>
 const escape = (s: string) => s.replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
 
 /** Downloads one booking as an .ics file. Times are stored in UTC so any calendar shows Singapore wall time correctly. */
-export function downloadIcs(b: MyBooking) {
+export function downloadIcs(b: MyBooking, account?: Pick<SessionInfo, "userType" | "credits">) {
   const description = [
     `Purpose: ${b.purpose}`,
     b.use_type && `Use type: ${b.use_type}`,
     b.reference && `Reference: ${b.reference}`,
     b.co_bookers.length > 0 && `Co-bookers: ${b.co_bookers.join(", ")}`,
-    b.fee && `Fee: ${creditText(b.fee)} e-credits`,
+    b.fee && `Fee: ${feeText(b.fee, account, "e-credits")}`,
   ]
     .filter(Boolean)
     .join("\n");

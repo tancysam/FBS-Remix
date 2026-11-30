@@ -1,4 +1,5 @@
-import type { MyBooking } from "./api";
+import { isStaff } from "./account";
+import type { MyBooking, SessionInfo } from "./api";
 import { durationLabel, timeToIndex } from "./time";
 
 /**
@@ -126,6 +127,11 @@ export function remainingSlots(bookings: MyBooking[], room: string, date: string
   if (!type) return Infinity;
   if (type.bookings !== undefined && count >= type.bookings) return 0;
   return Math.max(0, type.slots - slots);
+}
+
+/** `remainingSlots` for the account signed in. Staff have no allowance to run out of: FBS skips this check for them. */
+export function slotsLeft(account: Pick<SessionInfo, "userType"> | undefined, bookings: MyBooking[], room: string, date: string): number {
+  return isStaff(account) ? Infinity : remainingSlots(bookings, room, date);
 }
 
 /** Keep the fixed end of a selection while extending either way across a free run. */

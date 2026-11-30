@@ -291,10 +291,13 @@ export function createService(client: FbsClient, store?: ListStore) {
         const status = await read(async () => {
           const id = await client.verifyIdentity(refresh);
           let credits = "";
-          try {
-            credits = await getCredits(client);
-          } catch (err) {
-            if (err instanceof SessionError) throw err;
+          // FBS's menu has no Credit Ledger for staff, and nothing here uses a staff balance, so it is not asked for.
+          if (id.userType !== "Staff") {
+            try {
+              credits = await getCredits(client);
+            } catch (err) {
+              if (err instanceof SessionError) throw err;
+            }
           }
           return { signedIn: true, username: id.username, userType: id.userType, credits };
         });

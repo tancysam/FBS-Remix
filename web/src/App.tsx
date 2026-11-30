@@ -13,6 +13,7 @@ import { MapPage } from "./features/map/MapPage";
 import { RequestsPage } from "./features/requests/RequestsPage";
 import { SignIn } from "./features/SignIn";
 import { Welcome } from "./features/Welcome";
+import { isStaff } from "./lib/account";
 import { type Announcement, api, keys, type SessionInfo } from "./lib/api";
 import { useHotkey, useSession } from "./lib/hooks";
 import { showOriginalSite } from "./lib/host";
@@ -171,8 +172,8 @@ function Header({
           {/* The account's panel holds the theme, shortcuts and the way back to FBS. */}
           <AccountChip
             username={session.username}
-            credits={session.credits || undefined}
-            staff={session.userType === "Staff"}
+            credits={isStaff(session) ? undefined : session.credits || undefined}
+            staff={isStaff(session)}
             onHelp={onHelp}
             announcements={announcements.length}
             onAnnouncements={() => onAnnouncements(0)}

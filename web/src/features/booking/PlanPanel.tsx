@@ -3,6 +3,7 @@ import clsx from "clsx";
 import { ArrowLeft, Check, CircleAlert, CircleCheck, Coins, Users } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError, type BookingDraft, type BookingReply, type CoBooker } from "../../lib/api";
+import { creditBalance, feeText, shortOfCredits } from "../../lib/account";
 import { credits as creditText } from "../../lib/format";
 import { useDebounced, useRefreshAfterChange, useSession } from "../../lib/hooks";
 import type { PanelMode } from "../../lib/layout";
@@ -98,9 +99,9 @@ export function PlanPanel({ legs, date, today, onBooked, onClose, onFindRoom, mo
   const required = Math.max(0, ...previews.map((p) => p.data?.options?.co_bookers_required ?? 0));
   const fees = previews.map((p) => (p.isError ? NaN : Number(p.data?.would_book?.[0]?.fee)));
   const total = fees.every(Number.isFinite) ? fees.reduce((sum, fee) => sum + fee, 0) : NaN;
-  // An empty balance means FBS did not report one, not that it is zero.
-  const credits = session.data?.credits ? Number(session.data.credits) : NaN;
-  const short = Number.isFinite(total) && Number.isFinite(credits) && total > credits;
+  // Staff are not held to e-credits, as on FBS itself, and their fee is in dollars (lib/account.ts).
+  const credits = creditBalance(session.data);
+  const short = shortOfCredits(total, session.data);
   const needsApproval = previews.some((p) => p.data?.options?.needs_approval);
 
   useEffect(() => {
@@ -165,7 +166,7 @@ export function PlanPanel({ legs, date, today, onBooked, onClose, onFindRoom, mo
 
   const when = `${friendlyDate(date, today)}, ${indexToTime(first.from)} to ${indexToTime(last.to)}`;
   const legTime = (leg: Leg) => `${indexToTime(leg.from)} to ${indexToTime(leg.to)}`;
-  const feeText = (fee: number) => (Number.isFinite(fee) ? (fee > 0 ? `${fee.toFixed(2)} credits` : "No charge") : "–");
+  const costText = (fee: number) => (Number.isFinite(fee) ? (fee > 0 ? feeText(fee, session.data) : "No charge") : "–");
 
   const legList = (
     <ol className="flex flex-col gap-2" aria-label="Rooms in this booking">
@@ -183,7 +184,7 @@ export function PlanPanel({ legs, date, today, onBooked, onClose, onFindRoom, mo
                   {legTime(leg)} · {durationLabel(leg.to - leg.from)}
                 </p>
               </div>
-              <span className="shrink-0 text-[13px] text-ink-2">{!settled && !previews[i]!.isError ? "Checking…" : feeText(fees[i]!)}</span>
+              <span className="shrink-0 text-[13px] text-ink-2">{!settled && !previews[i]!.isError ? "Checking…" : costText(fees[i]!)}</span>
             </div>
             {problem && (
               <p className="mt-1.5 text-[13px] text-danger" role="alert">
@@ -234,7 +235,7 @@ export function PlanPanel({ legs, date, today, onBooked, onClose, onFindRoom, mo
                 </p>
                 <p className={clsx("mt-1 text-[13px] font-medium", ok ? "text-ok" : "text-danger")}>
                   {ok
-                    ? `Booked${booking?.reference ? ` · ${booking.reference}` : ""}${booking?.fee && Number(booking.fee) > 0 ? ` · ${creditText(booking.fee)} credits` : ""}`
+                    ? `Booked${booking?.reference ? ` · ${booking.reference}` : ""}${booking?.fee && Number(booking.fee) > 0 ? ` · ${feeText(booking.fee, session.data)}` : ""}`
                     : !result
                       ? "Not sent, because the room before it was not confirmed."
                       : unsure
@@ -284,7 +285,7 @@ export function PlanPanel({ legs, date, today, onBooked, onClose, onFindRoom, mo
             </Row>
           )}
           <Row icon={<Coins className="size-4" />} label="Total cost">
-            {feeText(total)}
+            {costText(total)}
             {total > 0 && Number.isFinite(credits) && <span className="font-normal text-ink-2"> · {(credits - total).toFixed(2)} left after this</span>}
           </Row>
         </dl>
@@ -365,7 +366,7 @@ export function PlanPanel({ legs, date, today, onBooked, onClose, onFindRoom, mo
           <div className="flex items-center justify-between text-[13px]">
             <span className="text-ink-2">Total cost</span>
             <span className="font-semibold" aria-live="polite">
-              {!settled && !previews.some((p) => p.isError) ? "Checking…" : feeText(total)}
+              {!settled && !previews.some((p) => p.isError) ? "Checking…" : costText(total)}
             </span>
           </div>
           {short && <Notice tone="danger">You have {creditText(session.data?.credits)} credits, which is not enough for all {legs.length} rooms. Try a shorter time.</Notice>}

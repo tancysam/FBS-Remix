@@ -113,7 +113,7 @@ export function AccountChip({
             {staff ? (
               <span className="hidden text-[11px] text-ink-3 sm:block">
                 No daily limits
-                <span className="sr-only">. Show your account, credits and settings</span>
+                <span className="sr-only">. Show your account and settings</span>
               </span>
             ) : (
               <TodayLine />

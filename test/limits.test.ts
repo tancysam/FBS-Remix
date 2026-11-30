@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { MyBooking } from "../web/src/lib/api.js";
-import { allowedRun, remainingSlots, anyReached, bookedByRoomDay, limitsOn, roomType, untouched } from "../web/src/lib/limits.js";
+import { allowedRun, remainingSlots, slotsLeft, anyReached, bookedByRoomDay, limitsOn, roomType, untouched } from "../web/src/lib/limits.js";
 
 const booking = (b: Partial<MyBooking>): MyBooking => ({
   booking_id: "1", space_id: "SP1", booking_for_id: "", reference: "", facility: "LKCSB GSR 2-1", date: "2026-11-30",
@@ -100,4 +100,15 @@ test("a week selection stops at the remaining daily allowance from either end", 
   assert.deepEqual(allowedRun(free, 17, remainingSlots([], "Unclassified room", date)), free);
   const usedPod = booking({ facility: "SCIS1 Meeting Pod 3-2" });
   assert.equal(allowedRun(free, 17, remainingSlots([usedPod], "SCIS1 Meeting Pod 3-3", date)), undefined);
+});
+
+test("staff are not held to a room type's daily allowance, and anyone else still is", () => {
+  const mine = [booking({ facility: "SOE/SCIS2 Seminar Room 4-1", start: "09:00", end: "13:00" })];
+  const room = "SOE/SCIS2 Seminar Room 4-2";
+  assert.equal(slotsLeft({ userType: "Student" }, mine, room, "2026-11-30"), 0);
+  assert.equal(slotsLeft({ userType: "Staff" }, mine, room, "2026-11-30"), Infinity);
+  assert.equal(slotsLeft({ userType: "Student" }, [], room, "2026-11-30"), 8);
+  assert.equal(slotsLeft({ userType: "Staff" }, [], room, "2026-11-30"), Infinity);
+  // Until the account is known, the allowance applies: the cap is only lifted for an account FBS calls staff.
+  assert.equal(slotsLeft(undefined, mine, room, "2026-11-30"), 0);
 });

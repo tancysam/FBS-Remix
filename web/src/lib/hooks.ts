@@ -23,6 +23,14 @@ export function useSession() {
   });
 }
 
+/**
+ * The account as the app last checked it, for parts that only need to know who is signed in. It never asks FBS
+ * itself: `App` keeps the check going with `useSession`, and this follows what that finds.
+ */
+export function useAccount() {
+  return useQuery({ queryKey: keys.session, queryFn: () => api.session(), enabled: false }).data;
+}
+
 /** After a booking change: credits, schedules, bookings and requests may all have moved. */
 export function useRefreshAfterChange() {
   const client = useQueryClient();

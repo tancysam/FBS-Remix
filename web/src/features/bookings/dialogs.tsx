@@ -2,12 +2,13 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CircleCheck } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { api, ApiError, CELL, keys, type MyBooking } from "../../lib/api";
-import { useCloseRef, useRefreshAfterChange } from "../../lib/hooks";
+import { feesText, feeText } from "../../lib/account";
+import { useAccount, useCloseRef, useRefreshAfterChange } from "../../lib/hooks";
 import { credits as creditText } from "../../lib/format";
 import { goToHash, hrefFor } from "../../lib/route";
 import { friendlyDate, indexToTime, longDate, timeToIndex } from "../../lib/time";
 import { Button, Dialog, Input, Notice, Select } from "../../ui/kit";
-import { describeRecord, feeById, listOf, slotsOf, str, type Rec } from "./shapes";
+import { describeRecord, feeById, isCharge, listOf, slotsOf, str, type Rec } from "./shapes";
 
 /** Optional extra on the success toast, e.g. a "Book again" undo path after a cancel. */
 type ToastAction = { label: string; run: () => void };
@@ -84,9 +85,10 @@ function Diff({ label, from, to }: { label: string; from: string; to: string }) 
 
 /** Side-by-side view of what `api.edit` says will happen. */
 function Proposal({ current, proposed, fees }: { current: Rec; proposed: Rec; fees?: unknown }) {
+  const account = useAccount();
   const a = describeRecord(current);
   const b = describeRecord(proposed);
-  const feeNames = [...feeById(fees).values()].filter((n) => n && n !== "0" && n !== "0.00");
+  const feeNames = [...feeById(fees).values()].filter(isCharge);
   const rows: ReactNode[] = [
     <Diff key="time" label="Time" from={`${a.start} – ${a.end}`} to={`${b.start} – ${b.end}`} />,
     <Diff key="purpose" label="Purpose" from={a.purpose} to={b.purpose} />,
@@ -99,7 +101,7 @@ function Proposal({ current, proposed, fees }: { current: Rec; proposed: Rec; fe
       <dl className="flex flex-col gap-1.5 rounded-control border border-line bg-surface-2 p-3 text-[13px]">
         {rows.length > 0 ? rows : <p className="text-ink-2">Nothing would change.</p>}
       </dl>
-      {feeNames.length > 0 && <Notice tone="warn" title="Fee">Changing this booking costs {feeNames.map(creditText).join(", ")} e-credits.</Notice>}
+      {feeNames.length > 0 && <Notice tone="warn" title="Fee">Changing this booking costs {feesText(feeNames, account, ", ", "e-credits")}.</Notice>}
     </div>
   );
 }
@@ -137,6 +139,7 @@ export function CancelDialog({
   onDone: OnDone;
 }) {
   const refresh = useRefreshAfterChange();
+  const account = useAccount();
   const [reason, setReason] = useState("");
   const [result, setResult] = useState<Rec | null>(null);
   const targets = bookings.filter((b) => ids.includes(b.booking_id));
@@ -193,7 +196,7 @@ export function CancelDialog({
     if (preview.isPending) return <p className="text-ink-3">Checking the cancellation fee…</p>;
     const fee = fees.get(id);
     if (fee === undefined || fee === "") return null;
-    return <p className="text-ink-2">{Number(fee) > 0 ? `Cancellation fee: ${creditText(fee)} e-credits` : "No cancellation fee"}</p>;
+    return <p className="text-ink-2">{Number(fee) > 0 ? `Cancellation fee: ${feeText(fee, account, "e-credits")}` : "No cancellation fee"}</p>;
   };
 
   return (
