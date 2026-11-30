@@ -3,7 +3,7 @@
 Each release's notes are taken from its section here, so keep the heading as
 `## <version>`.
 
-## Unreleased
+## 0.2.4 - 2026-11-30
 
 - Staff can book a room that has a fee. The board stopped any booking that
   cost more than your e-credits, but FBS does not hold staff to e-credits, so

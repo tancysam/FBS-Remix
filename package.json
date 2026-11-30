@@ -1,6 +1,6 @@
 {
   "name": "fbs-remix",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "description": "Chrome extension that shows an availability board over SMU's FBS site",
   "type": "module",
   "private": true,
