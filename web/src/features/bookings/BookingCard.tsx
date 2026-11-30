@@ -3,7 +3,8 @@ import { useQuery } from "@tanstack/react-query";
 import clsx from "clsx";
 import { CalendarPlus, Coins, Pencil, Repeat, UserRound, X } from "lucide-react";
 import { api, keys, type MyBooking } from "../../lib/api";
-import { credits as creditText } from "../../lib/format";
+import { feeText } from "../../lib/account";
+import { useAccount } from "../../lib/hooks";
 import { durationLabel } from "../../lib/time";
 import { goToHash, hrefFor } from "../../lib/route";
 import { Button, Checkbox, LockedButton, Popover, Spinner } from "../../ui/kit";
@@ -169,6 +170,7 @@ interface Props {
 export function BookingCard({ booking: b, selectable, selected, onSelect, onCancel, onEdit, loadCoBookers, selectLocked }: Props) {
   const slots = slotsOf(b);
   const done = isCancelled(b);
+  const account = useAccount();
   const retryRequested = useRef(false);
   const needsCoBookers = Boolean(loadCoBookers) && b.co_bookers.length === 0;
   const fetched = useQuery({
@@ -236,7 +238,7 @@ export function BookingCard({ booking: b, selectable, selected, onSelect, onCanc
             <div className="flex items-center gap-1.5">
               <Coins className="size-3.5 text-gold" aria-hidden />
               <dt className="sr-only">Fee</dt>
-              <dd>{creditText(b.fee)} e-credits</dd>
+              <dd>{feeText(b.fee, account, "e-credits")}</dd>
             </div>
           )}
           {b.reference && (
@@ -253,7 +255,7 @@ export function BookingCard({ booking: b, selectable, selected, onSelect, onCanc
             size="sm"
             variant="ghost"
             icon={<CalendarPlus className="size-3.5" />}
-            onClick={() => downloadIcs(b)}
+            onClick={() => downloadIcs(b, account)}
             aria-label={`Add ${b.facility} ${b.start} to calendar`}
           >
             Add to calendar

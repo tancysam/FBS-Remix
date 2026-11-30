@@ -3,6 +3,14 @@
 Each release's notes are taken from its section here, so keep the heading as
 `## <version>`.
 
+## 0.2.4 - 2026-11-30
+
+- Staff can book rooms that have a fee. They were stopped for not having
+  enough e-credits, which FBS does not ask of staff.
+- Staff see costs in dollars, as on FBS, and no e-credit balance.
+- A room's week view no longer limits staff to a student's daily allowance.
+- Editing a booking no longer warns of a fee of zero.
+
 ## 0.2.3 - 2026-11-28
 
 - The board no longer asks you to sign in while FBS still has you signed in.

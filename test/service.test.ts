@@ -4,7 +4,7 @@ import { FbsApiError, SessionError, type FbsClient } from "../src/client.js";
 import { createService, type ListStore, type SavedLists } from "../src/service.js";
 import { todaySgt } from "../src/grid.js";
 import {
-  CANCEL, CREATE, DATE, GET_USERNAME, GRID, EDIT, OTHER_DATE, SCHEDULE, SEARCH, SEARCH_BOOKINGS, TASK, fakeSite, ok, opt,
+  CANCEL, CREATE, CREDITS, DATE, GET_USERNAME, GRID, EDIT, LOGIN_SSO, OTHER_DATE, SCHEDULE, SEARCH, SEARCH_BOOKINGS, TASK, fakeSite, ok, opt,
   writeSite,
 } from "./fake-site.js";
 
@@ -27,6 +27,15 @@ test("session reports the signed-in user, credits and clock", async () => {
   assert.equal(out.credits, "60.00");
   assert.equal(out.today, todaySgt());
   assert.equal(typeof out.nowIndex, "number");
+});
+
+test("a staff session never asks FBS for e-credits, which its own menu hides from staff", async () => {
+  const site = fakeSite({ [LOGIN_SSO]: () => ({ LoginResponse: { Token: "TOK", UserTypeText: "Staff", AllowedMenus: "", ErrorMessage: "" } }) });
+  const out = await sessionStatus(site.client);
+  assert.equal(out.signedIn, true);
+  assert.equal(out.userType, "Staff");
+  assert.equal(out.credits, "");
+  assert.equal(site.count(CREDITS), 0);
 });
 
 test("a session recheck stops using the cached identity after sign-out or an account switch", async () => {

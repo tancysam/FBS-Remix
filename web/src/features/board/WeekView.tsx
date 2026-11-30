@@ -3,8 +3,8 @@ import clsx from "clsx";
 import { ChevronLeft, ChevronRight, RefreshCw, X } from "lucide-react";
 import { type KeyboardEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api, keys, type Option, type ScheduleReply } from "../../lib/api";
-import { allowedRun, remainingSlots } from "../../lib/limits";
-import { useNow } from "../../lib/hooks";
+import { allowedRun, slotsLeft } from "../../lib/limits";
+import { useAccount, useNow } from "../../lib/hooks";
 import { addDays, dayMonth, durationLabel, friendlyDate, indexToTime, weekdayShort } from "../../lib/time";
 import { Button, IconButton, Notice, Spinner } from "../../ui/kit";
 import { DAY_START, ScheduleCells, slotWidth, SelectionBar, TimeMarker, TimeNav, TimeRuler, Tip } from "./Grid";
@@ -64,6 +64,7 @@ const width = (slots: number) => `calc(${slots} * var(--cw))`;
  */
 export function WeekView({ room, from, onPick }: WeekViewProps) {
   const now = useNow();
+  const account = useAccount();
   const clock: Clock = useMemo(() => ({ today: now.today, nowIndex: now.nowIndex }), [now.today, now.nowIndex]);
   const [start, setStart] = useState(from);
   useEffect(() => setStart(from), [from]);
@@ -152,9 +153,10 @@ export function WeekView({ room, from, onPick }: WeekViewProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dates, first, hostNode]);
 
+  // What is left of the room type's daily allowance caps how far a choice reaches. Staff have none (lib/account.ts).
   const allowances = useMemo(() => new Map(dates.map((date) =>
-    [date, remainingSlots(bookings.data?.bookings ?? [], room.name, date)] as const
-  )), [dates, room.name, bookings.data]);
+    [date, slotsLeft(account, bookings.data?.bookings ?? [], room.name, date)] as const
+  )), [account, dates, room.name, bookings.data]);
 
   const dayOf = (date: string) => days.find((d) => d.date === date);
   const freeRunAt = (date: string, index: number) => {

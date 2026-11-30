@@ -179,6 +179,11 @@ fixed table, found in November 2026:
 | Chatterboxes, phone booths, study booths, SMUC rooms | 2 h |
 | Meeting pods | 2 h, one booking |
 
+Staff accounts are not held to e-credits, as on FBS itself: FBS skips its
+credit and limit check for staff and shows a booking's cost as a fee in
+dollars. So the account panel shows staff no e-credits or allowances, costs
+are shown in dollars, and a booking is never stopped for want of e-credits.
+
 ### Keyboard
 
 Everything works with the keyboard. Ctrl+K (Cmd+K on a Mac) opens a command

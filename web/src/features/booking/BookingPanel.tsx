@@ -6,6 +6,7 @@ import { useDebounced, useRefreshAfterChange, useSession } from "../../lib/hooks
 import { showOriginalSite } from "../../lib/host";
 import type { PanelMode } from "../../lib/layout";
 import { linkFor } from "../../lib/route";
+import { creditBalance, feesText, feeText, shortOfCredits } from "../../lib/account";
 import { credits as creditText } from "../../lib/format";
 import { useStored } from "../../lib/store";
 import { PanelShell } from "./PanelShell";
@@ -248,9 +249,9 @@ export function BookingPanel({ fields, onFields, selection, date, today, bounds,
   );
   const clash = clashes.find((b) => !b.co_booker) ?? clashes[0];
   const fee = Number(line?.fee);
-  // An empty balance means FBS did not report one, not that it is zero.
-  const credits = session.data?.credits ? Number(session.data.credits) : NaN;
-  const short = Number.isFinite(fee) && Number.isFinite(credits) && fee > credits;
+  // Staff are not held to e-credits, as on FBS itself, and their fee is in dollars (lib/account.ts).
+  const credits = creditBalance(session.data);
+  const short = shortOfCredits(fee, session.data);
 
   const missing = useMemo(() => {
     const list: string[] = [];
@@ -357,7 +358,7 @@ export function BookingPanel({ fields, onFields, selection, date, today, bounds,
           )}
           {booking?.fee && Number(booking.fee) > 0 && (
             <Row icon={<Coins className="size-4" />} label="Charged">
-              {creditText(booking.fee)} credits
+              {feeText(booking.fee, session.data)}
             </Row>
           )}
         </dl>
@@ -380,7 +381,7 @@ export function BookingPanel({ fields, onFields, selection, date, today, bounds,
             <Notice tone="warn" title="Cancel this booking?">
               <p>
                 {roomName}, {indexToTime(from)} to {indexToTime(to)}.{" "}
-                {undoFees.length ? `FBS charges a cancellation fee of ${undoFees.map(creditText).join(" + ")} credits.` : "FBS lists no cancellation fee."}
+                {undoFees.length ? `FBS charges a cancellation fee of ${feesText(undoFees, session.data, " + ")}.` : "FBS lists no cancellation fee."}
               </p>
               <div className="mt-2 flex gap-2">
                 <Button size="sm" variant="danger" busy={undo.isPending} onClick={() => undo.mutate()}>
@@ -425,7 +426,7 @@ export function BookingPanel({ fields, onFields, selection, date, today, bounds,
             </Row>
           )}
           <Row icon={<Coins className="size-4" />} label="Cost">
-            {Number.isFinite(fee) && fee > 0 ? `${creditText(line?.fee)} credits` : "No charge"}
+            {Number.isFinite(fee) && fee > 0 ? feeText(line?.fee, session.data) : "No charge"}
             {Number.isFinite(fee) && fee > 0 && Number.isFinite(credits) && (
               <span className="font-normal text-ink-2"> · {(credits - fee).toFixed(2)} left after this</span>
             )}
@@ -568,7 +569,7 @@ export function BookingPanel({ fields, onFields, selection, date, today, bounds,
           <div className="flex items-center justify-between text-[13px]">
             <span className="text-ink-2">Cost</span>
             <span className="font-semibold" aria-live="polite">
-              {!settled && !preview.isError ? "Checking…" : !line ? "–" : Number(line.fee) > 0 ? `${creditText(line.fee)} credits` : "No charge"}
+              {!settled && !preview.isError ? "Checking…" : !line ? "–" : Number(line.fee) > 0 ? feeText(line.fee, session.data) : "No charge"}
             </span>
           </div>
           {short && <Notice tone="danger">You have {creditText(session.data?.credits)} credits, which is not enough for this booking. Try a shorter time.</Notice>}
